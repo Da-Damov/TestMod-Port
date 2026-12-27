@@ -281,14 +281,23 @@ namespace TestMod
             {
                 MelonLogger.Msg($"[Tuner] {tunerNames[tunerIndex]} pos={tunerPos} rot={tunerRot} scale={tunerScale}");
             }
+            if (Input.GetKeyDown(KeyCode.R)) // reset
+            {
+                string name = tunerNames[tunerIndex];
+                if (LoadModResource.DefaultPos.TryGetValue(name, out var p)) tunerPos = p;
+                if (LoadModResource.DefaultRot.TryGetValue(name, out var r)) tunerRot = r;
+                if (LoadModResource.DefaultScale.TryGetValue(name, out var s)) tunerScale = s;
+                ApplyTuner();
+                MelonLogger.Msg($"[Tuner] Reset {name}");
+            }
         }
 
         public override void OnGUI()
         {
             if (!showTuner) return;
             GUI.Box(new Rect(20, 20, 430, 260), "TestMod Tuner");
-            GUI.Label(new Rect(30, 45, 400, 20), "Insert: hide | Tab: item | Left/Right: field | Up/Down: change | P: log");
-            GUI.Label(new Rect(30, 65, 400, 20), "Shift = bigger step. Rot step 5 deg, Pos/Scale step 0.05");
+            GUI.Label(new Rect(30, 45, 400, 20), "Ins: hide | Tab: item | Left/Right: field | Up/Down: +- | P: log | R: reset");
+            GUI.Label(new Rect(30, 65, 400, 20), "Shift=bigger step. Rot 5deg, Pos/Scale 0.05. Home=FreeCam");
             GUI.Label(new Rect(30, 90, 400, 22), "Item: " + tunerNames[tunerIndex]);
 
             string[] labels = new string[]
@@ -409,23 +418,31 @@ namespace TestMod
             if (!freeCam) return;
             var cam = Camera.main;
             if (cam == null) return;
-            float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 0.5f : 0.1f;
+            float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 20f : 6f;
             Vector3 move = Vector3.zero;
+            // WASD + arrows for camera movement (as requested)
+            if (Input.GetKey(KeyCode.W)) move += cam.transform.forward;
+            if (Input.GetKey(KeyCode.S)) move -= cam.transform.forward;
+            if (Input.GetKey(KeyCode.A)) move -= cam.transform.right;
+            if (Input.GetKey(KeyCode.D)) move += cam.transform.right;
+            if (Input.GetKey(KeyCode.Space)) move += Vector3.up;
+            if (Input.GetKey(KeyCode.LeftControl)) move -= Vector3.up;
+            // fallback IJKL
             if (Input.GetKey(KeyCode.I)) move += cam.transform.forward;
             if (Input.GetKey(KeyCode.K)) move -= cam.transform.forward;
             if (Input.GetKey(KeyCode.J)) move -= cam.transform.right;
             if (Input.GetKey(KeyCode.L)) move += cam.transform.right;
-            if (Input.GetKey(KeyCode.U)) move += cam.transform.up;
-            if (Input.GetKey(KeyCode.O)) move -= cam.transform.up;
-            if (move.sqrMagnitude > 0.0001f) freeCamPos += move.normalized * speed;
+            if (Input.GetKey(KeyCode.U)) move += Vector3.up;
+            if (Input.GetKey(KeyCode.O)) move -= Vector3.up;
+            if (move.sqrMagnitude > 0.0001f) freeCamPos += move.normalized * speed * Time.deltaTime;
 
             if (!showTuner) // when tuner open, arrows control tuner
             {
-                float rotSpeed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 2f : 0.8f;
-                if (Input.GetKey(KeyCode.LeftArrow)) freeCamRot.y -= rotSpeed;
-                if (Input.GetKey(KeyCode.RightArrow)) freeCamRot.y += rotSpeed;
-                if (Input.GetKey(KeyCode.UpArrow)) freeCamRot.x -= rotSpeed;
-                if (Input.GetKey(KeyCode.DownArrow)) freeCamRot.x += rotSpeed;
+                float rotSpeed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 120f : 60f;
+                if (Input.GetKey(KeyCode.LeftArrow)) freeCamRot.y -= rotSpeed * Time.deltaTime;
+                if (Input.GetKey(KeyCode.RightArrow)) freeCamRot.y += rotSpeed * Time.deltaTime;
+                if (Input.GetKey(KeyCode.UpArrow)) freeCamRot.x -= rotSpeed * Time.deltaTime;
+                if (Input.GetKey(KeyCode.DownArrow)) freeCamRot.x += rotSpeed * Time.deltaTime;
             }
         }
 

@@ -13,6 +13,9 @@ namespace TestMod
     {
         private static readonly Dictionary<string, UnityEngine.Object> resources = new Dictionary<string, UnityEngine.Object>();
         public static readonly Dictionary<string, GameObject> SpawnedModels = new Dictionary<string, GameObject>();
+        public static readonly Dictionary<string, Vector3> DefaultPos = new Dictionary<string, Vector3>();
+        public static readonly Dictionary<string, Vector3> DefaultRot = new Dictionary<string, Vector3>();
+        public static readonly Dictionary<string, Vector3> DefaultScale = new Dictionary<string, Vector3>();
 
         public static void AddResource<T>(T resource, string name) where T : UnityEngine.Object
         {
@@ -441,6 +444,12 @@ namespace TestMod
             child.transform.localScale = scl;
             child.SetActive(true);
             SpawnedModels[resourceName] = child;
+            if (!DefaultPos.ContainsKey(resourceName))
+            {
+                DefaultPos[resourceName] = child.transform.localPosition;
+                DefaultRot[resourceName] = child.transform.localEulerAngles;
+                DefaultScale[resourceName] = child.transform.localScale;
+            }
         }
 
         /// <summary>
@@ -515,6 +524,12 @@ namespace TestMod
                 inst.transform.localScale = scl;
                 inst.SetActive(true);
                 SpawnedModels[resourceName] = inst;
+                if (!DefaultPos.ContainsKey(resourceName))
+                {
+                    DefaultPos[resourceName] = inst.transform.localPosition;
+                    DefaultRot[resourceName] = inst.transform.localEulerAngles;
+                    DefaultScale[resourceName] = inst.transform.localScale;
+                }
             }
             catch (Exception ex)
             {
