@@ -235,6 +235,8 @@ namespace TestMod
         private bool freeCam = false;
         private Vector3 freeCamPos;
         private Vector3 freeCamRot;
+        private readonly System.Collections.Generic.List<Behaviour> disabledForFreeCam = new System.Collections.Generic.List<Behaviour>();
+        private readonly System.Collections.Generic.List<CharacterController> disabledCharControllers = new System.Collections.Generic.List<CharacterController>();
 
         private void HandleTunerKeys()
         {
@@ -252,7 +254,8 @@ namespace TestMod
                     freeCamPos = cam.transform.position;
                     freeCamRot = cam.transform.eulerAngles;
                 }
-                MelonLogger.Msg("[Tuner] FreeCam " + (freeCam ? "ON" : "OFF") + " (IJKL move, U/O up-down, arrows rotate, Shift fast)");
+                SetFreeCamState(freeCam);
+                MelonLogger.Msg("[Tuner] FreeCam " + (freeCam ? "ON" : "OFF") + " (WASD/IJKL move, Space/Ctrl up-down, arrows rotate, Shift fast)");
             }
             if (!showTuner) return;
 
@@ -416,6 +419,55 @@ namespace TestMod
             LoggerInstance.Msg(Path.Combine(Application.persistentDataPath, "recipe"));
         }
 
+        private void SetFreeCamState(bool enabled)
+        {
+            try
+            {
+                if (enabled)
+                {
+                    disabledForFreeCam.Clear();
+                    disabledCharControllers.Clear();
+
+                    // Disable character controllers to stop body movement.
+                    foreach (var cc in UnityEngine.Object.FindObjectsOfType<CharacterController>())
+                    {
+                        if (cc != null && cc.enabled) { cc.enabled = false; disabledCharControllers.Add(cc); }
+                    }
+
+                    // Disable common look/move/camera-control behaviours by name.
+                    foreach (var mb in UnityEngine.Object.FindObjectsOfType<MonoBehaviour>())
+                    {
+                        if (mb == null || !mb.enabled) continue;
+                        var n = mb.GetType().Name.ToLowerInvariant();
+                        if (n.Contains("playermovement") || n.Contains("playercontroller") || n.Contains("fpscontroller") ||
+                            n.Contains("charactercontrol") || n.Contains("mouselook") || n.Contains("cameralook") ||
+                            n.Contains("lookcontroller") || n.Contains("headbob") || n.Contains("cameracontroller"))
+                        {
+                            mb.enabled = false;
+                            disabledForFreeCam.Add(mb);
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (var mb in disabledForFreeCam)
+                    {
+                        try { if (mb != null) mb.enabled = true; } catch { }
+                    }
+                    foreach (var cc in disabledCharControllers)
+                    {
+                        try { if (cc != null) cc.enabled = true; } catch { }
+                    }
+                    disabledForFreeCam.Clear();
+                    disabledCharControllers.Clear();
+                }
+            }
+            catch (System.Exception ex)
+            {
+                MelonLogger.Warning("[Tuner] SetFreeCamState error: " + ex.Message);
+            }
+        }
+
         private void HandleFreeCamKeys()
         {
             if (!freeCam) return;
@@ -440,6 +492,18 @@ namespace TestMod
             if (Input.GetKey(KeyCode.O)) move -= Vector3.up;
             if (move.sqrMagnitude > 0.0001f) freeCamPos += move.normalized * speed * Time.deltaTime;
 
+            // Mouse look for freecam (since game look controllers are disabled)
+            try
+            {
+                float mx = Input.GetAxis("Mouse X");
+                float my = Input.GetAxis("Mouse Y");
+                freeCamRot.y += mx * 2.5f;
+                freeCamRot.x -= my * 2.5f;
+                if (freeCamRot.x > 89f) freeCamRot.x = 89f;
+                if (freeCamRot.x < -89f) freeCamRot.x = -89f;
+            }
+            catch { }
+
             if (!showTuner) // when tuner open, arrows control tuner
             {
                 float rotSpeed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 120f : 60f;
@@ -453,6 +517,7 @@ namespace TestMod
         public override void OnLateUpdate()
         {
             if (!freeCam) return;
+            try { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; } catch { }
             var cam = Camera.main;
             if (cam == null) return;
             cam.transform.position = freeCamPos;
@@ -629,7 +694,7 @@ namespace TestMod
                     var sa = tool.GetComponent<SwordAttack>();
                     if (sa != null && sa.handTool != null)
                     {
-                        LoadModResource.AttachVisual(sa.handTool, "SusSword", tool);
+                        LoadModResource.ReplaceVisual(sa.handTool, "SusSword", tool);
                     }
                     susSword.attachment = tool;
                 }
@@ -818,7 +883,7 @@ namespace TestMod
                     var gunEnabler = bowComponent.gameObject.GetComponent<GunEnabler>();
                     if (gunEnabler != null && gunEnabler.gunTool != null)
                     {
-                        LoadModResource.AttachVisual(gunEnabler.gunTool, "CustomBow", bowComponent.gameObject);
+                        LoadModResource.ReplaceVisual(gunEnabler.gunTool, "CustomBow", bowComponent.gameObject);
                     }
                     attachment = bowComponent.gameObject;
                 }

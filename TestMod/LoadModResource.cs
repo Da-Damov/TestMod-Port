@@ -453,6 +453,72 @@ namespace TestMod
         }
 
         /// <summary>
+        /// Replace mesh/material on existing renderer, preserving animation/components.
+        /// Hides extra vanilla renderers to avoid double-visual.
+        /// Falls back to AttachVisual if no suitable renderer found.
+        /// </summary>
+        public static void ReplaceVisual(GameObject handTool, string resourceName, GameObject extraHideRoot = null)
+        {
+            GameObject model = LoadResource<GameObject>(resourceName);
+            if (model == null || handTool == null) return;
+            try
+            {
+                var srcMf = model.GetComponent<MeshFilter>();
+                var srcMr = model.GetComponent<MeshRenderer>();
+                if (srcMf == null || srcMr == null) { AttachVisual(handTool, resourceName, extraHideRoot); return; }
+
+                MeshRenderer targetMr = null;
+                var all = handTool.GetComponentsInChildren<MeshRenderer>(true);
+                foreach (var r in all)
+                {
+                    if (r == null) continue;
+                    if (targetMr == null) targetMr = r;
+                    else r.enabled = false; // hide duplicates/extra vanilla parts
+                }
+
+                // also hide skinned renderers (we replace with static mesh)
+                foreach (var r in handTool.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (r == null) continue;
+                    r.enabled = false;
+                }
+
+                // hide renderers on extra root (but don't disable the target we chose)
+                if (extraHideRoot != null && extraHideRoot != handTool)
+                {
+                    foreach (var r in extraHideRoot.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        if (r == null || r == targetMr) continue;
+                        // avoid hiding if it's inside handTool (already handled)
+                        r.enabled = false;
+                    }
+                    foreach (var r in extraHideRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    {
+                        if (r == null) continue;
+                        r.enabled = false;
+                    }
+                }
+
+                if (targetMr == null) { AttachVisual(handTool, resourceName, extraHideRoot); return; }
+
+                var targetMf = targetMr.GetComponent<MeshFilter>();
+                if (targetMf == null) targetMf = targetMr.gameObject.AddComponent<MeshFilter>();
+                targetMf.sharedMesh = srcMf.sharedMesh;
+                targetMr.sharedMaterial = srcMr.sharedMaterial;
+                targetMr.enabled = true;
+
+                // Don't override transform here: vanilla animation may control it.
+                // (Transform tuning is applied in AttachVisual fallback / model defaults.)
+                MelonLoader.MelonLogger.Msg("[TestMod] ReplaceVisual applied " + resourceName + " on " + targetMr.transform.name);
+            }
+            catch (Exception ex)
+            {
+                MelonLoader.MelonLogger.Warning("[TestMod] ReplaceVisual failed: " + ex.Message);
+                AttachVisual(handTool, resourceName, extraHideRoot);
+            }
+        }
+
+        /// <summary>
         /// Non-destructive: hide existing visual renderers on the hand tool and attach our model as a child.
         /// Keeps all weapon logic/components intact.
         /// </summary>
