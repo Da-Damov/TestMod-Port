@@ -231,12 +231,17 @@ namespace TestMod
             return a;
         }
 
-        // Simple free camera / noclip-fly
+        // Simple free camera (detached)
         private bool freeCam = false;
         private Vector3 freeCamPos;
         private Vector3 freeCamRot;
+        private Transform freeCamOrigParent;
+        private Vector3 freeCamOrigLocalPos;
+        private Quaternion freeCamOrigLocalRot;
+        private bool freeCamOrigSaved = false;
         private readonly System.Collections.Generic.List<Behaviour> disabledForFreeCam = new System.Collections.Generic.List<Behaviour>();
         private readonly System.Collections.Generic.List<CharacterController> disabledCharControllers = new System.Collections.Generic.List<CharacterController>();
+        private readonly System.Collections.Generic.List<Canvas> disabledCanvasesForFreeCam = new System.Collections.Generic.List<Canvas>();
 
         // Third person
         private bool thirdPerson = false;
@@ -423,21 +428,48 @@ namespace TestMod
             var harmony = new HarmonyLib.Harmony("com.testmod.translationpatch");
             harmony.PatchAll();
             Debug.Log("MyMod: Harmony patches applied!");
-            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v7 (safe-flymode+3rdperson-orbit+bow-renderer-dump)");
+            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v8 (detached-freecam+3rdperson-pivot+bow-hide)");
             LoggerInstance.Msg(Path.Combine(Application.persistentDataPath, "recipe"));
         }
-
-        private readonly System.Collections.Generic.List<Canvas> disabledCanvasesForFreeCam = new System.Collections.Generic.List<Canvas>();
 
         private void SetFreeCamState(bool enabled)
         {
             try
             {
+                var cam = Camera.main;
                 if (enabled)
                 {
+                    disabledForFreeCam.Clear();
+                    disabledCharControllers.Clear();
                     disabledCanvasesForFreeCam.Clear();
 
-                    // Hide UI canvases (like F1)
+                    if (cam != null)
+                    {
+                        freeCamOrigParent = cam.transform.parent;
+                        freeCamOrigLocalPos = cam.transform.localPosition;
+                        freeCamOrigLocalRot = cam.transform.localRotation;
+                        freeCamOrigSaved = true;
+                        freeCamPos = cam.transform.position;
+                        freeCamRot = cam.transform.eulerAngles;
+                        cam.transform.SetParent(null, true);
+                    }
+
+                    foreach (var cc in UnityEngine.Object.FindObjectsOfType<CharacterController>())
+                    {
+                        if (cc != null && cc.enabled) { cc.enabled = false; disabledCharControllers.Add(cc); }
+                    }
+                    foreach (var mb in UnityEngine.Object.FindObjectsOfType<MonoBehaviour>())
+                    {
+                        if (mb == null || !mb.enabled) continue;
+                        var n = mb.GetType().Name.ToLowerInvariant();
+                        if ((n.Contains("look") || n.Contains("mouse") || n.Contains("camera") || n.Contains("player") || n.Contains("controller") || n.Contains("input")) &&
+                            !n.Contains("event"))
+                        {
+                            mb.enabled = false;
+                            disabledForFreeCam.Add(mb);
+                        }
+                    }
+
                     foreach (var c in UnityEngine.Object.FindObjectsOfType<Canvas>())
                     {
                         if (c == null || !c.enabled) continue;
@@ -446,16 +478,26 @@ namespace TestMod
                         disabledCanvasesForFreeCam.Add(c);
                     }
 
-                    MelonLogger.Msg("[Tuner] FlyMode ON: UI hidden, Space/Ctrl up-down. Home to disable.");
+                    try { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; } catch { }
+                    MelonLogger.Msg("[Tuner] FreeCam ON (detached). Home to disable.");
                 }
                 else
                 {
-                    foreach (var c in disabledCanvasesForFreeCam)
-                    {
-                        try { if (c != null) c.enabled = true; } catch { }
-                    }
+                    foreach (var mb in disabledForFreeCam) { try { if (mb != null) mb.enabled = true; } catch { } }
+                    foreach (var cc in disabledCharControllers) { try { if (cc != null) cc.enabled = true; } catch { } }
+                    foreach (var c in disabledCanvasesForFreeCam) { try { if (c != null) c.enabled = true; } catch { } }
+                    disabledForFreeCam.Clear();
+                    disabledCharControllers.Clear();
                     disabledCanvasesForFreeCam.Clear();
-                    MelonLogger.Msg("[Tuner] FlyMode OFF.");
+
+                    if (cam != null && freeCamOrigSaved && freeCamOrigParent != null)
+                    {
+                        cam.transform.SetParent(freeCamOrigParent, false);
+                        cam.transform.localPosition = freeCamOrigLocalPos;
+                        cam.transform.localRotation = freeCamOrigLocalRot;
+                    }
+                    try { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; } catch { }
+                    MelonLogger.Msg("[Tuner] FreeCam OFF.");
                 }
             }
             catch (System.Exception ex)
@@ -467,16 +509,27 @@ namespace TestMod
         private void HandleFreeCamKeys()
         {
             if (!freeCam) return;
-            // Only vertical lift; keep normal game movement/camera intact.
-            var target = Camera.main != null ? Camera.main.transform.root : null;
-            if (target == null) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+            try { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; } catch { }
 
-            float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 12f : 4f;
-            float up = 0f;
-            if (Input.GetKey(KeyCode.Space)) up += 1f;
-            if (Input.GetKey(KeyCode.LeftControl)) up -= 1f;
-            if (up != 0f)
-                target.position += Vector3.up * up * speed * Time.deltaTime;
+            float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 20f : 6f;
+            Vector3 move = Vector3.zero;
+            if (Input.GetKey(KeyCode.W)) move += cam.transform.forward;
+            if (Input.GetKey(KeyCode.S)) move -= cam.transform.forward;
+            if (Input.GetKey(KeyCode.A)) move -= cam.transform.right;
+            if (Input.GetKey(KeyCode.D)) move += cam.transform.right;
+            if (Input.GetKey(KeyCode.Space)) move += Vector3.up;
+            if (Input.GetKey(KeyCode.LeftControl)) move -= Vector3.up;
+            if (move.sqrMagnitude > 0.0001f)
+                freeCamPos += move.normalized * speed * Time.deltaTime;
+
+            float mx = 0f, my = 0f;
+            try { mx = Input.GetAxis("Mouse X"); my = Input.GetAxis("Mouse Y"); } catch { }
+            freeCamRot.y += mx * 2.5f;
+            freeCamRot.x -= my * 2.5f;
+            if (freeCamRot.x > 89f) freeCamRot.x = 89f;
+            if (freeCamRot.x < -89f) freeCamRot.x = -89f;
         }
 
         private bool dumpedBowRenderers = false;
@@ -519,8 +572,7 @@ namespace TestMod
                         }
                     }
 
-                    // Global fallback: hide vanilla bow/sword renderers in the whole camera/weapon hierarchy
-                    // while our custom item is active (handles renderers outside known roots).
+                    // Global fallback: hide vanilla bow/sword renderers in camera/player hierarchy.
                     var cam = Camera.main;
                     if (cam != null)
                     {
@@ -530,11 +582,23 @@ namespace TestMod
                             if (r == null) continue;
                             var go = r.gameObject;
                             if (go == null) continue;
-                            // never hide our own model
                             if (LoadModResource.SpawnedModels.TryGetValue(name, out var sm) && sm != null && (go == sm || go.transform.IsChildOf(sm.transform))) continue;
+                            if (thirdPersonCapsule != null && (go == thirdPersonCapsule || go.transform.IsChildOf(thirdPersonCapsule.transform))) continue;
+
                             string n = go.name.ToLowerInvariant();
+                            string full = n;
+                            try { full = go.transform.parent != null ? (go.transform.parent.name.ToLowerInvariant() + "/" + n) : n; } catch { }
                             bool match = false;
-                            if (name == "CustomBow" && (n.Contains("elven") || n.Contains("longbow") || (n.Contains("bow") && !n.Contains("cross")))) match = true;
+                            if (name == "CustomBow")
+                            {
+                                if (n.Contains("elven") || n.Contains("longbow") || (n.Contains("bow") && !n.Contains("cross"))) match = true;
+                                // also hide generic renderers directly under camera weapon view when bow active
+                                if (!match && cam.transform != null && go.transform.IsChildOf(cam.transform))
+                                {
+                                    // hide weapon-like mesh renderers in first person arms, except our model
+                                    if ((r is MeshRenderer || r is SkinnedMeshRenderer) && !n.Contains("arm") && !n.Contains("hand") && !n.Contains("player")) match = true;
+                                }
+                            }
                             if (name == "SusSword" && (n.Contains("sword") || n.Contains("blade") || n.Contains("knife"))) match = true;
                             if (match) r.enabled = false;
                         }
@@ -557,6 +621,18 @@ namespace TestMod
         {
             EnforceCustomModelHide();
 
+            if (freeCam)
+            {
+                var cam = Camera.main;
+                if (cam != null)
+                {
+                    try { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; } catch { }
+                    cam.transform.position = freeCamPos;
+                    cam.transform.rotation = Quaternion.Euler(freeCamRot);
+                }
+                return;
+            }
+
             if (thirdPerson)
             {
                 if (Input.GetKeyDown(KeyCode.PageUp)) thirdPersonDistance = Mathf.Max(0.5f, thirdPersonDistance - 0.5f);
@@ -568,13 +644,13 @@ namespace TestMod
                     var root = cam.transform.root;
                     if (root != null)
                     {
-                        // orbit around player root; keep game's camera rotation
-                        cam.transform.position = root.position + Vector3.up * 1.2f - cam.transform.forward * thirdPersonDistance;
+                        Vector3 pivot = root.position + Vector3.up * 1.0f;
+                        cam.transform.position = pivot - cam.transform.forward * thirdPersonDistance;
                     }
                 }
                 if (thirdPersonCapsule != null)
                 {
-                    var root = cam != null ? cam.transform.root : null;
+                    var root = Camera.main != null ? Camera.main.transform.root : null;
                     if (root != null)
                     {
                         thirdPersonCapsule.transform.position = root.position + Vector3.up * 1.0f;
