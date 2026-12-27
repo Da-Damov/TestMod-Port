@@ -720,20 +720,6 @@ namespace TestMod
             MelonLogger.Msg($"[HOOKED LOG] {type}: {condition}");
         }
 
-        public override void OnDeinitializeMelon()
-        {
-            try
-            {
-                if (logCallback != null)
-                {
-                    Application.remove_logMessageReceived(logCallback);
-                }
-            }
-            catch (System.Exception e)
-            {
-                LoggerInstance.Warning("Failed to remove log callback: " + e.Message);
-            }
-        }
 
         protected void LoadRecipes()
         {

@@ -59,17 +59,7 @@ namespace TestMod
             {
                 throw new ArgumentNullException(nameof(name));
             }
-            IntPtr intPtr = IL2CPP.Il2CppObjectBaseToPtrNotNull(bundle);
-            fixed (char* ptr = name)
-            {
-                var managedSpanWrapper = new UnityEngine.Bindings.ManagedSpanWrapper(ptr, name.Length);
-                IntPtr gcHandle = AssetBundle.LoadAsset_Internal_Injected(intPtr, ref managedSpanWrapper, type);
-                if (gcHandle == IntPtr.Zero)
-                {
-                    return null;
-                }
-                return UnityEngine.Bindings.Unmarshal.UnmarshalUnityObject<UnityEngine.Object>(gcHandle);
-            }
+            return bundle.LoadAsset(name, type);
         }
 
         /// <summary>
