@@ -1,8 +1,10 @@
 ﻿using HarmonyLib;
 using MelonLoader;
-using System.Collections.Generic;
+using System;
+using System.Collections;
 using System.IO;
-using System.Reflection;
+using Il2Cpp;
+using Il2CppSystem.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -11,12 +13,12 @@ namespace TestMod
 {
     public class Test : MelonMod
     {
-
         private Vector3 cameraLocalPos;
         InventoryCollector inventoryCollector;
         private float speed = 1f;
         private GameObject lootPrefab;
         GameObject canvasObject;
+        private Application.LogCallback logCallback;
 
         /// <summary>
         /// Canvas is created but not interactable!
@@ -25,9 +27,8 @@ namespace TestMod
         {
             int layerUI = LayerMask.NameToLayer("UI");
 
-            if (GameObject.FindObjectOfType<EventSystem>() == null)
+            if (UnityEngine.Object.FindObjectOfType<EventSystem>() == null)
             {
-
                 GameObject eventSystem = new GameObject("EventSystem");
                 eventSystem.AddComponent<EventSystem>();
                 eventSystem.AddComponent<StandaloneInputModule>();
@@ -69,7 +70,7 @@ namespace TestMod
             textRect.anchoredPosition = Vector2.zero;
 
             var debugText = textObject.AddComponent<Text>();
-            debugText.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            debugText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             debugText.text = "Debug Info: ";
             debugText.fontSize = 24;
             debugText.alignment = TextAnchor.MiddleCenter;
@@ -99,7 +100,7 @@ namespace TestMod
             inputTextRect.anchoredPosition = Vector2.zero;
 
             Text inputText = inputTextObject.AddComponent<Text>();
-            inputText.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            inputText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             inputText.text = "";
             inputText.fontSize = 24;
             inputText.alignment = TextAnchor.MiddleLeft;
@@ -123,7 +124,7 @@ namespace TestMod
             Button btn = btnObject.AddComponent<Button>();
             btn.interactable = true;
             btn.targetGraphic = btnImage;
-            btn.onClick.AddListener(() =>
+            UnityEngine.Events.UnityAction collectAction = (UnityEngine.Events.UnityAction)(() =>
             {
                 if (inventoryCollector != null)
                 {
@@ -135,6 +136,7 @@ namespace TestMod
                     MelonLogger.Error("inventoryCollector is null!");
                 }
             });
+            btn.onClick.AddListener(collectAction);
 
             // Create Button Text
             GameObject btnTextObject = new GameObject("ButtonText");
@@ -146,7 +148,7 @@ namespace TestMod
             btnTextRect.anchoredPosition = Vector2.zero;
 
             Text btnText = btnTextObject.AddComponent<Text>();
-            btnText.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+            btnText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             btnText.text = "Collect";
             btnText.fontSize = 24;
             btnText.alignment = TextAnchor.MiddleCenter;
@@ -158,18 +160,17 @@ namespace TestMod
         public override void OnSceneWasLoaded(int buildIndex, string sceneName)
         {
             LoggerInstance.Msg($"Scene {sceneName} with build index {buildIndex} has been loaded!");
-            cameraLocalPos = Camera.main.transform.localPosition;
             if (buildIndex == 2)
             {
                 if (inventoryCollector == null)
                 {
-                    inventoryCollector = GameObject.FindObjectOfType<InventoryCollector>();
+                    inventoryCollector = UnityEngine.Object.FindObjectOfType<InventoryCollector>();
                 }
                 InitNewBow();
-                
+
                 InvDatabase lootDataBase = GameObject.Find("LootDatabase").GetComponent<InvDatabase>();
                 InvDatabase toolDataBase = GameObject.Find("ToolsDatabase").GetComponent<InvDatabase>();
-                
+
                 Register(CopyItem("MirrorOfElves", lootDataBase, 4).SetPrice(250));
                 Register(CopyItem("RainbowOre", lootDataBase, 8).SetPrice(140));
 
@@ -187,16 +188,34 @@ namespace TestMod
                 GameObject original = GameObject.Find("Link");
                 if (original != null)
                 {
-                    UITransform utr = GameObject.Instantiate(original).GetComponent<UITransform>();
-                    utr.transform.SetParent(original.transform.parent, false);
-                    utr.transform.localPosition = new Vector3(original.transform.localPosition.x, original.transform.localPosition.y + 360, original.transform.localPosition.z);
-                    utr.customTrans[0].position = utr.transform.localPosition * 2;
-                    UILabel label = utr.GetComponentInChildren<UILabel>();
-                    label.transform.SetParent(utr.transform, false);
-                    GameObject.Destroy(label.GetComponent<TextDisplay>());
-                    label.text = "[00FF00]TestMod by gifi47 Loaded![-]";
-                    GameObject.Destroy(utr.GetComponentInChildren<BoxCollider>().gameObject);
-                } else
+                    GameObject clone = UnityEngine.Object.Instantiate<GameObject>(original);
+                    if (clone != null)
+                    {
+                        UITransform utr = clone.GetComponent<UITransform>();
+                        if (utr != null)
+                        {
+                            utr.transform.SetParent(original.transform.parent, false);
+                            utr.transform.localPosition = new Vector3(original.transform.localPosition.x, original.transform.localPosition.y + 360, original.transform.localPosition.z);
+                            if (utr.customTrans.Length > 0)
+                            {
+                                utr.customTrans[0].position = utr.transform.localPosition * 2;
+                            }
+                            UILabel label = utr.GetComponentInChildren<UILabel>();
+                            if (label != null)
+                            {
+                                label.transform.SetParent(utr.transform, false);
+                                GameObject.Destroy(label.GetComponent<TextDisplay>());
+                                label.text = "[00FF00]TestMod by gifi47 Loaded![-]";
+                            }
+                            GameObject boxColliderGo = utr.GetComponentInChildren<BoxCollider>(true)?.gameObject;
+                            if (boxColliderGo != null)
+                            {
+                                GameObject.Destroy(boxColliderGo);
+                            }
+                        }
+                    }
+                }
+                else
                 {
                     LoggerInstance.Msg("Link not Found!");
                 }
@@ -205,7 +224,8 @@ namespace TestMod
 
         public override void OnInitializeMelon()
         {
-            Application.logMessageReceived += OnLogMessageReceived;
+            logCallback = (Application.LogCallback)OnLogMessageReceived;
+            Application.logMessageReceived += logCallback;
             var harmony = new HarmonyLib.Harmony("com.testmod.translationpatch");
             harmony.PatchAll();
             Debug.Log("MyMod: Harmony patches applied!");
@@ -246,7 +266,7 @@ namespace TestMod
                 }
                 int num = UnityEngine.Random.Range(1, 100);
                 GameObject gameObject = UnityEngine.Object.Instantiate<GameObject>(
-                    lootPrefab, 
+                    lootPrefab,
                     Camera.main.transform.position + UnityEngine.Random.insideUnitSphere * 0.3f + new Vector3(0, 4, 0),
                     Quaternion.identity);
                 gameObject.SendMessage("SetCount", num);
@@ -273,44 +293,43 @@ namespace TestMod
 
             GameObject eatToolAttachment = toolDataBase.items[29].attachment;
 
-            GameObject spiderVenomTool = GameObject.Instantiate(eatToolAttachment, eatToolAttachment.transform.parent);
+            GameObject spiderVenomTool = UnityEngine.Object.Instantiate<GameObject>(eatToolAttachment, eatToolAttachment.transform.parent);
             spiderVenomTool.transform.localPosition = eatToolAttachment.transform.localPosition;
             spiderVenomTool.transform.localRotation = eatToolAttachment.transform.localRotation;
             spiderVenomTool.transform.localScale = eatToolAttachment.transform.localScale;
             spiderVenomTool.gameObject.name = "SpiderVenomPotion";
 
             GameObject hand = spiderVenomTool.GetComponent<EatTool>().handTool;
-            GameObject spiderVenomHand = GameObject.Instantiate(hand, hand.transform.parent);
+            GameObject spiderVenomHand = UnityEngine.Object.Instantiate<GameObject>(hand, hand.transform.parent);
             spiderVenomHand.transform.localPosition = hand.transform.localPosition;
             spiderVenomHand.transform.localRotation = hand.transform.localRotation;
             spiderVenomHand.transform.localScale = hand.transform.localScale;
             spiderVenomHand.gameObject.name = "SpiderVenomPotion";
             GameObject.Destroy(spiderVenomHand.GetComponent<AutoLoadResource>());
-            
 
             spiderVenomTool.GetComponent<EatTool>().handTool = spiderVenomHand;
 
             GameObject originalPotion = Resources.Load<GameObject>("toolsprefab/HealthPotion");
-            GameObject potion = GameObject.Instantiate(originalPotion, originalPotion.transform.localPosition, originalPotion.transform.localRotation);
+            GameObject potion = UnityEngine.Object.Instantiate<GameObject>(originalPotion, originalPotion.transform.localPosition, originalPotion.transform.localRotation);
             foreach (var mr in potion.GetComponentsInChildren<MeshRenderer>())
             {
                 (mr.sharedMaterial = new Material(mr.sharedMaterial)).mainTexture = LoadModResource.LoadResource<Texture2D>("BottleSpiderVenom");
             }
-            spiderVenomHand.AddComponent<LoadInstantiatedResource>().AssignInstantiatedResource(potion);
+            LoadModResource.AssignChild(spiderVenomHand, potion);
 
             toolDataBase.items[15].attachment = spiderVenomTool;
             toolDataBase.items[15].effects.Add(
                 new InvEffect()
                 {
-                    id=InvEffect.Identifier.PoisonDamage,
-                    modifier=InvEffect.Modifier.Added,
-                    amount=50,
-                    duration=10
+                    id = InvEffect.Identifier.PoisonDamage,
+                    modifier = InvEffect.Modifier.Added,
+                    amount = 50,
+                    duration = 10
                 }
             );
             //Register(toolDataBase.items[15]);
 
-            GameObject potion2 = GameObject.Instantiate(originalPotion, originalPotion.transform.localPosition, originalPotion.transform.localRotation);
+            GameObject potion2 = UnityEngine.Object.Instantiate<GameObject>(originalPotion, originalPotion.transform.localPosition, originalPotion.transform.localRotation);
             foreach (var mr in potion2.GetComponentsInChildren<MeshRenderer>())
             {
                 (mr.sharedMaterial = new Material(mr.sharedMaterial)).mainTexture = LoadModResource.LoadResource<Texture2D>("BottleExperiencePotion");
@@ -318,19 +337,19 @@ namespace TestMod
 
             InvBaseItem experiencePotion = CopyItem("ExperiencePotion", toolDataBase, 29);
 
-            GameObject experiencePotionTool = GameObject.Instantiate(eatToolAttachment, eatToolAttachment.transform.parent);
+            GameObject experiencePotionTool = UnityEngine.Object.Instantiate<GameObject>(eatToolAttachment, eatToolAttachment.transform.parent);
             experiencePotionTool.transform.localPosition = eatToolAttachment.transform.localPosition;
             experiencePotionTool.transform.localRotation = eatToolAttachment.transform.localRotation;
             experiencePotionTool.transform.localScale = eatToolAttachment.transform.localScale;
             experiencePotionTool.gameObject.name = "ExperiencePotion";
 
-            GameObject experiencePotionHand = GameObject.Instantiate(hand, hand.transform.parent);
+            GameObject experiencePotionHand = UnityEngine.Object.Instantiate<GameObject>(hand, hand.transform.parent);
             experiencePotionHand.transform.localPosition = hand.transform.localPosition;
             experiencePotionHand.transform.localRotation = hand.transform.localRotation;
             experiencePotionHand.transform.localScale = hand.transform.localScale;
             experiencePotionHand.gameObject.name = "ExperiencePotion";
             GameObject.Destroy(experiencePotionHand.GetComponent<AutoLoadResource>());
-            experiencePotionHand.AddComponent<LoadInstantiatedResource>().AssignInstantiatedResource(potion2);
+            LoadModResource.AssignChild(experiencePotionHand, potion2);
 
             experiencePotionTool.GetComponent<EatTool>().handTool = experiencePotionHand;
 
@@ -342,8 +361,8 @@ namespace TestMod
                 {
                     id = (InvEffect.Identifier)((byte)126),
                     modifier = InvEffect.Modifier.Added,
-                    amount=50,
-                    duration=0
+                    amount = 50,
+                    duration = 0
                 }
             );
 
@@ -356,7 +375,7 @@ namespace TestMod
 
             InvBaseItem susSword = CopyItem("SusSword", toolDataBase, 2);
 
-            var susSwordTool = GameObject.Instantiate(susSword.attachment, susSword.attachment.transform.parent);
+            var susSwordTool = UnityEngine.Object.Instantiate<GameObject>(susSword.attachment, susSword.attachment.transform.parent);
             susSwordTool.transform.localPosition = susSword.attachment.transform.localPosition;
             susSwordTool.transform.localRotation = susSword.attachment.transform.localRotation;
             susSwordTool.transform.localScale = susSword.attachment.transform.localScale;
@@ -370,31 +389,28 @@ namespace TestMod
             swordAttack.hitSounds[0] = LoadModResource.LoadResource<AudioClip>("sus3");
 
             var originalHand = swordAttack.handTool;
-            var newHand = GameObject.Instantiate(originalHand, originalHand.transform.parent);
+            var newHand = UnityEngine.Object.Instantiate<GameObject>(originalHand, originalHand.transform.parent);
             newHand.transform.localPosition = originalHand.transform.localPosition;
             newHand.transform.localRotation = originalHand.transform.localRotation;
             newHand.transform.localScale = originalHand.transform.localScale;
             newHand.gameObject.name = "SusSword";
             GameObject.Destroy(newHand.GetComponent<AutoLoadResource>());
-            newHand.AddComponent<LoadModResource>().modResourceName = "SusSword";
-            
-            // need patch
-            //LoadModResource.LoadResource<GameObject>("SusSword");
+            LoadModResource.Attach(newHand, "SusSword");
 
             swordAttack.handTool = newHand;
 
             susSword.attachment = susSwordTool;
 
-            susSword.effects = new List<InvEffect>() 
-            { 
-                new InvEffect() 
-                { 
-                    id = InvEffect.Identifier.NormalDamage, 
-                    modifier = InvEffect.Modifier.Percent, 
-                    amount = 0.35f, 
+            susSword.effects = new List<InvEffect>();
+            susSword.effects.Add(
+                new InvEffect()
+                {
+                    id = InvEffect.Identifier.NormalDamage,
+                    modifier = InvEffect.Modifier.Percent,
+                    amount = 0.35f,
                     duration = 0
                 }
-            };
+            );
 
             susSword.price = 1500;
 
@@ -403,13 +419,12 @@ namespace TestMod
 
         private void InitRainbowRod()
         {
-
             InvDatabase toolDataBase = GameObject.Find("ToolsDatabase").GetComponent<InvDatabase>();
 
             InvBaseItem rod = CopyItem("RainbowRod", toolDataBase, 1);
-            
+
             GameObject origStaffTool = rod.attachment;
-            GameObject rainbowStaffTool = GameObject.Instantiate(origStaffTool, origStaffTool.transform.parent);
+            GameObject rainbowStaffTool = UnityEngine.Object.Instantiate<GameObject>(origStaffTool, origStaffTool.transform.parent);
             rainbowStaffTool.transform.localPosition = origStaffTool.transform.localPosition;
             rainbowStaffTool.transform.localRotation = origStaffTool.transform.localRotation;
             rainbowStaffTool.transform.localScale = origStaffTool.transform.localScale;
@@ -421,14 +436,13 @@ namespace TestMod
             particles.AddComponent<DestroyThisTimed>().destroyTime = 2f;
             magicAttackComponent.magicEffect = particles;
 
-            GameObject newStaffObj = GameObject.Instantiate(magicAttackComponent.staffObj, magicAttackComponent.staffObj.transform.parent);
+            GameObject newStaffObj = UnityEngine.Object.Instantiate<GameObject>(magicAttackComponent.staffObj, magicAttackComponent.staffObj.transform.parent);
             newStaffObj.transform.localPosition = magicAttackComponent.staffObj.transform.localPosition;
             newStaffObj.transform.localRotation = magicAttackComponent.staffObj.transform.localRotation;
             newStaffObj.transform.localScale = magicAttackComponent.staffObj.transform.localScale;
             newStaffObj.gameObject.name = "RainbowRod";
             GameObject.Destroy(newStaffObj.GetComponent<AutoLoadResource>());
-            LoadModResource modRes = newStaffObj.AddComponent<LoadModResource>();
-            modRes.modResourceName = "RainbowRod";
+            LoadModResource.Attach(newStaffObj, "RainbowRod");
 
             newStaffObj.GetComponent<HandTools>().PositionOffset += new Vector3(0, 0.1f, 0);
 
@@ -526,20 +540,20 @@ namespace TestMod
 
         private void InitNewBow()
         {
-            Bow bow = Object.FindObjectOfType<Bow>();
+            Bow bow = UnityEngine.Object.FindObjectOfType<Bow>();
             if (bow == null)
             {
-                Object[] rezult = Object.FindObjectsOfTypeAll(typeof(Bow));
+                var rezult = Resources.FindObjectsOfTypeAll<Bow>();
                 LoggerInstance.Msg($"Bows found: {rezult.Length}");
                 if (rezult.Length > 0)
                 {
-                    bow = (Bow)rezult[0];
+                    bow = rezult[0];
                 }
             }
             Bow bowComponent = null;
             if (bow != null)
             {
-                bowComponent = GameObject.Instantiate(bow, bow.transform.parent);
+                bowComponent = UnityEngine.Object.Instantiate<Bow>(bow, bow.transform.parent);
                 bowComponent.transform.localPosition = bow.transform.localPosition;
                 bowComponent.transform.localRotation = bow.transform.localRotation;
                 bowComponent.transform.localScale = bow.transform.localScale;
@@ -553,42 +567,49 @@ namespace TestMod
             InvDatabase invBase = GameObject.Find("ToolsDatabase").GetComponent<InvDatabase>();
             InvBaseItem originalBow = invBase.items[3];
 
-            GameObject bowGameObject = bowComponent.gameObject;
-            if (bowComponent == null)
+            GameObject bowGameObject;
+            if (bowComponent != null)
             {
-                bowComponent = originalBow.attachment.GetComponent<Bow>();
                 bowGameObject = bowComponent.gameObject;
-            } else
-            {
-                CustomBow customBowComponent = bowGameObject.AddComponent<CustomBow>();
-                ComponentExtensions.CopyFields(bowComponent, customBowComponent);
-
-
                 GunEnabler gunEnablerComponent = bowGameObject.GetComponent<GunEnabler>();
 
                 GameObject originalBowTool = gunEnablerComponent.gunTool;
 
-                GameObject customBowTool = GameObject.Instantiate(originalBowTool);
+                GameObject customBowTool = UnityEngine.Object.Instantiate<GameObject>(originalBowTool);
                 customBowTool.name = "CustomBow";
-                customBowTool.transform.parent = originalBowTool.transform.parent;
+                customBowTool.transform.SetParent(originalBowTool.transform.parent, false);
                 customBowTool.transform.localPosition = originalBowTool.transform.localPosition;
                 customBowTool.transform.localRotation = originalBowTool.transform.localRotation;
                 customBowTool.transform.localScale = originalBowTool.transform.localScale;
 
                 GameObject.Destroy(customBowTool.GetComponent<AutoLoadResource>());
-                LoadModResource modRes = customBowTool.AddComponent<LoadModResource>();
-                modRes.modResourceName = "CustomBow";
+                LoadModResource.Attach(customBowTool, "CustomBow");
 
                 gunEnablerComponent.gunTool = customBowTool;
-                customBowComponent.bowObject = customBowTool;
+                bowComponent.bowObject = customBowTool;
 
-                GameObject.Destroy(bowComponent);
+                var assignArrow = customBowTool.GetComponentInChildren<AssignArrow>(true);
+                if (assignArrow != null)
+                {
+                    bowComponent.arrowBow = assignArrow;
+                }
+                var animation = customBowTool.GetComponentInChildren<Animation>(true);
+                if (animation != null)
+                {
+                    bowComponent.animation = animation;
+                }
+            }
+            else
+            {
+                bowComponent = originalBow.attachment.GetComponent<Bow>();
+                bowGameObject = bowComponent.gameObject;
             }
 
             GameObject newLoot = LootParentHack.Make(originalBow.loot, "CustomBow");
 
-            InvBaseItem customBow = new InvBaseItem() { 
-                id16=modId16++, 
+            InvBaseItem customBow = new InvBaseItem()
+            {
+                id16 = modId16++,
                 attachment = bowGameObject,
                 category = originalBow.category,
                 color = originalBow.color,
@@ -640,7 +661,7 @@ namespace TestMod
 
         public InvBaseItem CopyItem(string itemName, InvDatabase invDataBase, int originalItemId)
         {
-            InvBaseItem originalItem = invDataBase.items[originalItemId]; 
+            InvBaseItem originalItem = invDataBase.items[originalItemId];
 
             InvBaseItem item = new InvBaseItem()
             {
@@ -669,28 +690,23 @@ namespace TestMod
 
         public void Register(string itemName, InvBaseItem itemBase)
         {
-            System.Type databaseType = typeof(InvDatabase);
-            FieldInfo myField = databaseType.GetField("byNames", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
-
-            var field = (Dictionary<string, InvBaseItem>)myField.GetValue(null);
+            var field = InvDatabase.byNames;
             if (field.ContainsKey(itemName))
             {
                 field[itemName] = itemBase;
-            } else 
+            }
+            else
+            {
                 field.Add(itemName, itemBase);
-            myField.SetValue(null, field);
+            }
 
             LoggerInstance.Msg($"Item {itemName} registred");
         }
 
         public void Register(InvBaseItem itemBase)
         {
-            System.Type databaseType = typeof(InvDatabase);
-            FieldInfo myField = databaseType.GetField("byNames", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static);
-
-            var field = (Dictionary<string, InvBaseItem>)myField.GetValue(null);
-            field.Add(itemBase.name, itemBase);
-            myField.SetValue(null, field);
+            var field = InvDatabase.byNames;
+            field[itemBase.name] = itemBase;
 
             LoggerInstance.Msg($"Item {itemBase.name} registred");
         }
@@ -702,7 +718,10 @@ namespace TestMod
 
         public override void OnDeinitializeMelon()
         {
-            Application.logMessageReceived -= OnLogMessageReceived;
+            if (logCallback != null)
+            {
+                Application.logMessageReceived -= logCallback;
+            }
         }
 
         protected void LoadRecipes()
@@ -723,20 +742,21 @@ namespace TestMod
             {
                 try
                 {
-                    using (StreamReader streamReader = new StreamReader(text))
+                    Recipe recipe = recipeManager.parse(File.ReadAllText(text));
+                    if (recipe == null)
                     {
-                        Recipe recipe = recipeManager.parse(streamReader);  
-                        if (recipeManager.categorized.ContainsKey(recipe.result.baseItem.category))
-                        {
-                            var AddRecipe = AccessTools.Method(typeof(RecipeManager), "AddRecipe", new System.Type[] { typeof(List<Recipe>), typeof(Recipe) });
-                            AddRecipe.Invoke(recipeManager, new object[] { recipeManager.categorized[recipe.result.baseItem.category], recipe });
-                            LoggerInstance.Msg("Mod recipe added " + recipe.name);
-                        } else
-                        {
-                            var AddRecipe = AccessTools.Method(typeof(RecipeManager), "AddRecipe", new System.Type[] { typeof(List<Recipe>), typeof(Recipe) });
-                            AddRecipe.Invoke(recipeManager, new object[] { recipeManager.categorized[InvBaseItem.CreativeCategory.Weapons], recipe });
-                            LoggerInstance.Msg("Mod recipe added " + recipe.name);
-                        }
+                        LoggerInstance.Msg("Recipe parse failed for file " + text);
+                        continue;
+                    }
+                    if (recipeManager.categorized.ContainsKey(recipe.result.baseItem.category))
+                    {
+                        recipeManager.AddRecipe(recipeManager.categorized[recipe.result.baseItem.category], recipe);
+                        LoggerInstance.Msg("Mod recipe added " + recipe.name);
+                    }
+                    else
+                    {
+                        recipeManager.AddRecipe(recipeManager.categorized[InvBaseItem.CreativeCategory.Weapons], recipe);
+                        LoggerInstance.Msg("Mod recipe added " + recipe.name);
                     }
                 }
                 catch (System.Exception message)
@@ -744,121 +764,10 @@ namespace TestMod
                     LoggerInstance.Msg("Unable to load user recipe from file " + text);
                     LoggerInstance.Msg($"Error msg:{message.Message}");
                     UnityEngine.Debug.Log("Unable to load user recipe from file " + text);
-                    UnityEngine.Debug.LogError(message);
-                }
-            }
-        }
-
-        private void DumpScriptInfo(Assembly assembly)
-        {
-            foreach (System.Type type in assembly.GetTypes())
-            {
-                if (type.IsSubclassOf(typeof(MonoBehaviour)))
-                {
-                    try
-                    {
-                        // Try to get GUID through MonoScript (may not work at runtime)
-                        var monoScriptType = typeof(MonoBehaviour).Assembly.GetType("UnityEngine.MonoScript");
-                        var method = monoScriptType.GetMethod("FromMonoBehaviour");
-                        var monoScript = method.Invoke(null, new object[] { System.Activator.CreateInstance(type) });
-                        var guidProp = monoScriptType.GetProperty("guid");
-                        string guid = guidProp?.GetValue(monoScript, null)?.ToString() ?? "Unknown";
-
-                        MelonLogger.Msg($"Type: {type.Name} | GUID: {guid}");
-                    }
-                    catch (System.Exception e)
-                    {
-                        MelonLogger.Warning($"Failed to get GUID for {type.Name}: {e.Message}");
-                    }
-                }
-            }
-        }
-
-        private void PrintTypeGUID(System.Type type)
-        {
-            if (type.IsSubclassOf(typeof(MonoBehaviour)))
-            {
-                try
-                {
-                    // Try to get GUID through MonoScript (may not work at runtime)
-                    var monoScriptType = typeof(MonoBehaviour).Assembly.GetType("UnityEngine.MonoScript");
-                    MelonLogger.Msg($"1");
-                    var method = monoScriptType.GetMethod("FromMonoBehaviour");
-                    MelonLogger.Msg($"2");
-                    var monoScript = method.Invoke(null, new object[] { System.Activator.CreateInstance(type) });
-                    MelonLogger.Msg($"3");
-                    var guidProp = monoScriptType.GetProperty("guid");
-                    MelonLogger.Msg($"4");
-                    string guid = guidProp?.GetValue(monoScript, null)?.ToString() ?? "Unknown";
-
-                    MelonLogger.Msg($"Type: {type.Name} | GUID: {guid}");
-                }
-                catch (System.Exception e)
-                {
-                    MelonLogger.Warning($"Failed to get GUID for {type.Name}: {e.Message}");
-                }
-            }
-        }
-
-        private string GetScriptGuid(MonoBehaviour script)
-        {
-            // This uses undocumented Unity internals - may break in different versions
-            var unityType = script.GetType().BaseType;
-            var scriptType = typeof(UnityEngine.Object)
-                .Assembly
-                .GetType("UnityEngine.ScriptableObject")
-                ?.GetMethod("GetScriptTypeFromClassName")?
-                .Invoke(null, new object[] { script.GetType().Name });
-            if (scriptType == null)
-                MelonLogger.Msg("scriptType is null");
-            else
-                if (scriptType.GetType().GetProperty("guid") == null)
-            {
-                MelonLogger.Msg("guid property is null");
-            } else if (scriptType.GetType().GetProperty("guid").GetValue(scriptType, null) == null)
-            {
-                MelonLogger.Msg("guid property value is null");
-            }
-            return scriptType?.GetType().GetProperty("guid")?.GetValue(scriptType, null)?.ToString() ?? "Unknown";
-        }
-    }
-
-    public class SingleAssetLoader : MonoBehaviour
-    {
-        public string assetPath = "D:/Projects/BS_raw_proj/Block Story/Assets/AssetBundles/testmodresources";
-        public string assetName = "CustomBow";
-
-        protected void Start()
-        {
-            string bundlePath = assetPath;// Path.Combine(Application.dataPath, "Mods/MyBundle.bundle");
-
-
-            if (System.IO.File.Exists(bundlePath))
-            {
-                byte[] bundleData = System.IO.File.ReadAllBytes(bundlePath);
-                AssetBundle bundle = AssetBundle.LoadFromMemory(bundleData);
-
-                /*AssetBundleCreateRequest bundle = AssetBundle.LoadFromFileAsync(bundlePath);
-                yield return bundle;
-                if (bundle != null)
-                {
-                    GameObject prefab = bundle.assetBundle.LoadAsset<GameObject>(assetName); // Имя объекта в AssetBundle
-                    Instantiate(prefab);
-                }*/
-                if (bundle != null)
-                {
-                    if (bundle.Contains(assetName))
-                    {
-                        GameObject prefab = bundle.LoadAsset<GameObject>(assetName); // Имя объекта в AssetBundle
-                        
-                        Instantiate(prefab);
-                    }
-                    else
-                    {
-                        Debug.Log("Asset Bundle don't contains " + assetName);
-                    }
+                    UnityEngine.Debug.LogError(message.ToString());
                 }
             }
         }
     }
+
 }

@@ -1,51 +1,17 @@
-﻿using MelonLoader;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Reflection;
-using System.Text;
+using Il2Cpp;
 using UnityEngine;
 
 namespace TestMod
 {
-    public class LoadModResource : AutoLoadResource
+    public static class LoadModResource
     {
-        public string modResourceName;
-
-        public void InvokeOnResourceLoaded()
-        {
-            var eventField = typeof(AutoLoadResource).GetField("OnResourceLoaded", BindingFlags.Instance | BindingFlags.NonPublic);
-            if (eventField != null)
-            {
-                var eventDelegate = eventField.GetValue(this) as Action;
-                eventDelegate?.Invoke();
-            }
-        }
-
-        protected void OnEnable()
-        {
-            var eventField = typeof(AutoLoadResource).GetField("_child", BindingFlags.Instance | BindingFlags.NonPublic);
-            GameObject child = eventField.GetValue(this) as GameObject;
-            if (child != null)
-            {
-                UnityEngine.Object.Destroy(child);
-            }
-
-            child = (UnityEngine.Object.Instantiate(LoadResource<GameObject>(modResourceName)));
-
-            Vector3 pos = child.transform.localPosition;
-            Quaternion rot = child.transform.localRotation;
-            Vector3 scl = child.transform.localScale;
-            child.transform.parent = base.transform;
-            child.transform.localPosition = pos;
-            child.transform.localRotation = rot;
-            child.transform.localScale = scl;
-
-            eventField.SetValue(this, child);
-
-            InvokeOnResourceLoaded();
-        }
+        private static string bundleName = "Mods/testmodresources";
+        private static Dictionary<string, UnityEngine.Object> resources = new Dictionary<string, UnityEngine.Object>();
+        private static AssetBundle assetBundle;
+        private static bool isBundleLoaded = false;
 
         public static void AddResource<T>(T resource, string name) where T : UnityEngine.Object
         {
@@ -54,40 +20,77 @@ namespace TestMod
                 resources.Add(name, resource);
             }
         }
-        protected static string bundleName = "Mods/testmodresources";
-        protected static Dictionary<string, UnityEngine.Object> resources = new Dictionary<string, UnityEngine.Object>();
-        protected static AssetBundle assetBundle;
-        protected static bool isBundleLoaded = false;
 
         public static T LoadResource<T>(string name) where T : UnityEngine.Object
         {
             if (!resources.ContainsKey(name))
             {
-                //AssetBundle assetBundle = null;
                 if (!isBundleLoaded)
                 {
-                    Melon<Test>.Logger.Msg("Loading AssetBundle at:");
+                    Debug.Log("Loading AssetBundle at:");
                     string bundlePath = Application.dataPath + "/../" + bundleName;
-                    Melon<Test>.Logger.Msg(bundlePath);
+                    Debug.Log(bundlePath);
                     if (File.Exists(bundlePath))
                     {
-                        Melon<Test>.Logger.Msg("File exists!");
+                        Debug.Log("File exists!");
                     }
-                    Melon<Test>.Logger.Msg("Loading into array");
+                    Debug.Log("Loading into array");
                     byte[] bundleData = System.IO.File.ReadAllBytes(bundlePath);
-                    Melon<Test>.Logger.Msg("Lead from memory");
+                    Debug.Log("Lead from memory");
                     assetBundle = AssetBundle.LoadFromMemory(bundleData);
                     isBundleLoaded = true;
                 }
-                Melon<Test>.Logger.Msg($"Load res {name}");
+                Debug.Log($"Load res {name}");
                 resources[name] = assetBundle.LoadAsset<T>(name);
             }
-            Melon<Test>.Logger.Msg("Loaded res: " + resources[name].name);
+            Debug.Log("Loaded res: " + resources[name].name);
             return resources[name] as T;
         }
 
-        protected static bool isIconAtlasLoaded = false;
-        protected static UIAtlas iconAtlas;
+        /// <summary>
+        /// Instantiates the resource with the given name and parents it under
+        /// the given parent GameObject, preserving the resource's local transform.
+        /// Replaces the old LoadModResource component behaviour.
+        /// </summary>
+        public static void Attach(GameObject parent, string resourceName)
+        {
+            GameObject child = LoadResource<GameObject>(resourceName);
+            if (child == null)
+            {
+                return;
+            }
+            Vector3 pos = child.transform.localPosition;
+            Quaternion rot = child.transform.localRotation;
+            Vector3 scl = child.transform.localScale;
+            child.transform.parent = parent.transform;
+            child.transform.localPosition = pos;
+            child.transform.localRotation = rot;
+            child.transform.localScale = scl;
+        }
+
+        /// <summary>
+        /// Assigns an already instantiated resource as a child of the given
+        /// parent GameObject, preserving the resource's local transform.
+        /// Replaces the old LoadInstantiatedResource component behaviour.
+        /// </summary>
+        public static void AssignChild(GameObject parent, GameObject child)
+        {
+            if (child == null)
+            {
+                return;
+            }
+            Vector3 pos = child.transform.localPosition;
+            Quaternion rot = child.transform.localRotation;
+            Vector3 scl = child.transform.localScale;
+            child.transform.parent = parent.transform;
+            child.transform.localPosition = pos;
+            child.transform.localRotation = rot;
+            child.transform.localScale = scl;
+            child.SetActive(true);
+        }
+
+        private static bool isIconAtlasLoaded = false;
+        private static UIAtlas iconAtlas;
         public static UIAtlas IconAtlas
         {
             get
@@ -101,7 +104,7 @@ namespace TestMod
                     }
                     catch (System.NullReferenceException)
                     {
-                        foreach (var atlas in (Resources.FindObjectsOfTypeAll(typeof(UIAtlas)) as UIAtlas[]))
+                        foreach (var atlas in Resources.FindObjectsOfTypeAll<UIAtlas>())
                         {
                             if (atlas.name == "Icons")
                             {
@@ -114,105 +117,34 @@ namespace TestMod
                     iconAtlas = new GameObject("IconAtlasHolder").AddComponent<UIAtlas>();
                     iconAtlas.spriteMaterial = newMat;
                     iconAtlas.coordinates = UIAtlas.Coordinates.TexCoords;
-                    iconAtlas.pixelSize = 1;
-                    iconAtlas.spriteList.Add(
-                        new UIAtlas.Sprite() 
-                        { 
-                            name = "CustomBow",
-                            inner=GetIconRect(0, 0),
-                            outer=GetIconRect(0, 0), 
-                            paddingBottom=0,
-                            paddingLeft=0,
-                            paddingRight=0,
-                            paddingTop=0,
-                            rotated=false
-                        }
-                    );
-                    iconAtlas.spriteList.Add(
-                        new UIAtlas.Sprite()
-                        {
-                            name = "MirrorOfElves",
-                            inner = GetIconRect(1, 0),
-                            outer = GetIconRect(1, 0),
-                            paddingBottom = 0,
-                            paddingLeft = 0,
-                            paddingRight = 0,
-                            paddingTop = 0,
-                            rotated = false
-                        }
-                    );
-                    iconAtlas.spriteList.Add(
-                        new UIAtlas.Sprite()
-                        {
-                            name = "Amogus",
-                            inner = GetIconRect(2, 0),
-                            outer = GetIconRect(2, 0),
-                            paddingBottom = 0,
-                            paddingLeft = 0,
-                            paddingRight = 0,
-                            paddingTop = 0,
-                            rotated = false
-                        }
-                    );
-                    iconAtlas.spriteList.Add(
-                        new UIAtlas.Sprite()
-                        {
-                            name = "ExperiencePotion",
-                            inner = GetIconRect(3, 0),
-                            outer = GetIconRect(3, 0),
-                            paddingBottom = 0,
-                            paddingLeft = 0,
-                            paddingRight = 0,
-                            paddingTop = 0,
-                            rotated = false
-                        }
-                    );
-                    iconAtlas.spriteList.Add(
-                        new UIAtlas.Sprite()
-                        {
-                            name = "RainbowRod",
-                            inner = GetIconRect(4, 0),
-                            outer = GetIconRect(4, 0),
-                            paddingBottom = 0,
-                            paddingLeft = 0,
-                            paddingRight = 0,
-                            paddingTop = 0,
-                            rotated = false
-                        }
-                    );
-                    iconAtlas.spriteList.Add(
-                        new UIAtlas.Sprite()
-                        {
-                            name = "RainbowOre",
-                            inner = GetIconRect(5, 0),
-                            outer = GetIconRect(5, 0),
-                            paddingBottom = 0,
-                            paddingLeft = 0,
-                            paddingRight = 0,
-                            paddingTop = 0,
-                            rotated = false
-                        }
-                    );
-                    iconAtlas.spriteList.Add(
-                        new UIAtlas.Sprite()
-                        {
-                            name = "SusSword",
-                            inner = GetIconRect(6, 0),
-                            outer = GetIconRect(6, 0),
-                            paddingBottom = 0,
-                            paddingLeft = 0,
-                            paddingRight = 0,
-                            paddingTop = 0,
-                            rotated = false
-                        }
-                    );
-                    //isIconAtlasLoaded = true;
+                    iconAtlas.pixelSize = 1f;
+                    AddIconSprite("CustomBow", 0);
+                    AddIconSprite("MirrorOfElves", 1);
+                    AddIconSprite("Amogus", 2);
+                    AddIconSprite("ExperiencePotion", 3);
+                    AddIconSprite("RainbowRod", 4);
+                    AddIconSprite("RainbowOre", 5);
+                    AddIconSprite("SusSword", 6);
                 }
                 return iconAtlas;
             }
         }
 
-        protected static Rect GetIconRect(int posX, int posY, float wX=0.125f, float wY = 0.125f)
+        private static void AddIconSprite(string name, int posX)
+        {
+            UIAtlas.Sprite sprite = new UIAtlas.Sprite();
+            sprite.name = name;
+            sprite.inner = GetIconRect(posX, 0);
+            sprite.outer = GetIconRect(posX, 0);
+            sprite.paddingBottom = 0f;
+            sprite.paddingLeft = 0f;
+            sprite.paddingRight = 0f;
+            sprite.paddingTop = 0f;
+            sprite.rotated = false;
+            iconAtlas.spriteList.Add(sprite);
+        }
+
+        private static Rect GetIconRect(int posX, int posY, float wX = 0.125f, float wY = 0.125f)
         {
             return new Rect(posX * wX, posY * wY, wX, wY);
         }

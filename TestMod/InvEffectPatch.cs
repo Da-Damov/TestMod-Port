@@ -1,4 +1,5 @@
 ﻿using HarmonyLib;
+using Il2Cpp;
 using UnityEngine;
 
 namespace TestMod
@@ -6,7 +7,7 @@ namespace TestMod
     [HarmonyPatch(typeof(InvEffect), "Apply")]
     public class InvEffectPatch
     {
-        public static bool Prefix(GameObject user, GameObject target, InvBaseItem hitBy, InvEffect __instance)
+        public static bool Prefix(GameObject user, GameObject target, InvBaseItem hitBy, string iconName, float scale, InvEffect __instance)
         {
             if (__instance.id == (InvEffect.Identifier)((byte)126))
             {
@@ -15,7 +16,7 @@ namespace TestMod
                 {
                     component.AddjustCurrentExperience((int)__instance.amount);
                     return false;
-                } 
+                }
             }
             return true;
         }
