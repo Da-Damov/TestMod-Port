@@ -12,6 +12,7 @@ namespace TestMod
     public static class LoadModResource
     {
         private static readonly Dictionary<string, UnityEngine.Object> resources = new Dictionary<string, UnityEngine.Object>();
+        public static readonly Dictionary<string, GameObject> SpawnedModels = new Dictionary<string, GameObject>();
 
         public static void AddResource<T>(T resource, string name) where T : UnityEngine.Object
         {
@@ -439,6 +440,7 @@ namespace TestMod
             child.transform.localRotation = rot;
             child.transform.localScale = scl;
             child.SetActive(true);
+            SpawnedModels[resourceName] = child;
         }
 
         /// <summary>
@@ -512,6 +514,7 @@ namespace TestMod
                 inst.transform.localRotation = rot;
                 inst.transform.localScale = scl;
                 inst.SetActive(true);
+                SpawnedModels[resourceName] = inst;
             }
             catch (Exception ex)
             {

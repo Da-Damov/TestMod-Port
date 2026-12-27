@@ -157,6 +157,71 @@ namespace TestMod
 
         int modId16 = 300;
 
+        // Simple runtime transform tuner
+        private bool showTuner = false;
+        private int tunerIndex = 0;
+        private readonly string[] tunerNames = new string[] { "CustomBow", "SusSword", "RainbowRod" };
+        private Vector3 tunerPos = Vector3.zero;
+        private Vector3 tunerRot = Vector3.zero;
+        private Vector3 tunerScale = Vector3.one;
+
+        private void LoadTunerFromCurrent()
+        {
+            string name = tunerNames[tunerIndex];
+            if (LoadModResource.SpawnedModels.TryGetValue(name, out var go) && go != null)
+            {
+                tunerPos = go.transform.localPosition;
+                tunerRot = go.transform.localEulerAngles;
+                tunerScale = go.transform.localScale;
+            }
+        }
+
+        private void ApplyTuner()
+        {
+            string name = tunerNames[tunerIndex];
+            if (LoadModResource.SpawnedModels.TryGetValue(name, out var go) && go != null)
+            {
+                go.transform.localPosition = tunerPos;
+                go.transform.localEulerAngles = tunerRot;
+                go.transform.localScale = tunerScale;
+            }
+        }
+
+        public override void OnGUI()
+        {
+            if (!showTuner) return;
+            GUI.Box(new Rect(20, 20, 360, 510), "TestMod Tuner (Insert to hide)");
+            GUI.Label(new Rect(30, 50, 340, 20), "Item: " + tunerNames[tunerIndex] + " (Tab to switch)");
+            GUI.Label(new Rect(30, 75, 340, 20), "Pos X " + tunerPos.x.ToString("F3"));
+            tunerPos.x = GUI.HorizontalSlider(new Rect(30, 95, 330, 20), tunerPos.x, -5f, 5f);
+            GUI.Label(new Rect(30, 115, 340, 20), "Pos Y " + tunerPos.y.ToString("F3"));
+            tunerPos.y = GUI.HorizontalSlider(new Rect(30, 135, 330, 20), tunerPos.y, -5f, 5f);
+            GUI.Label(new Rect(30, 155, 340, 20), "Pos Z " + tunerPos.z.ToString("F3"));
+            tunerPos.z = GUI.HorizontalSlider(new Rect(30, 175, 330, 20), tunerPos.z, -5f, 5f);
+
+            GUI.Label(new Rect(30, 205, 340, 20), "Rot X " + tunerRot.x.ToString("F1"));
+            tunerRot.x = GUI.HorizontalSlider(new Rect(30, 225, 330, 20), tunerRot.x, -180f, 180f);
+            GUI.Label(new Rect(30, 245, 340, 20), "Rot Y " + tunerRot.y.ToString("F1"));
+            tunerRot.y = GUI.HorizontalSlider(new Rect(30, 265, 330, 20), tunerRot.y, -180f, 180f);
+            GUI.Label(new Rect(30, 285, 340, 20), "Rot Z " + tunerRot.z.ToString("F1"));
+            tunerRot.z = GUI.HorizontalSlider(new Rect(30, 305, 330, 20), tunerRot.z, -180f, 180f);
+
+            GUI.Label(new Rect(30, 335, 340, 20), "Scale X " + tunerScale.x.ToString("F3"));
+            tunerScale.x = GUI.HorizontalSlider(new Rect(30, 355, 330, 20), tunerScale.x, 0.001f, 5000f);
+            GUI.Label(new Rect(30, 375, 340, 20), "Scale Y " + tunerScale.y.ToString("F3"));
+            tunerScale.y = GUI.HorizontalSlider(new Rect(30, 395, 330, 20), tunerScale.y, 0.001f, 5000f);
+            GUI.Label(new Rect(30, 415, 340, 20), "Scale Z " + tunerScale.z.ToString("F3"));
+            tunerScale.z = GUI.HorizontalSlider(new Rect(30, 435, 330, 20), tunerScale.z, 0.001f, 5000f);
+
+            if (GUI.Button(new Rect(30, 465, 100, 25), "Apply"))
+                ApplyTuner();
+            if (GUI.Button(new Rect(140, 465, 100, 25), "Reload"))
+                LoadTunerFromCurrent();
+            if (GUI.Button(new Rect(250, 465, 100, 25), "Log"))
+                MelonLogger.Msg($"[Tuner] {tunerNames[tunerIndex]} pos={tunerPos} rot={tunerRot} scale={tunerScale}");
+            ApplyTuner();
+        }
+
         public override void OnSceneWasLoaded(int buildIndex, string sceneName)
         {
             LoggerInstance.Msg($"Scene {sceneName} with build index {buildIndex} has been loaded!");
@@ -252,6 +317,16 @@ namespace TestMod
 
         public override void OnUpdate()
         {
+            if (Input.GetKeyDown(KeyCode.Insert))
+            {
+                showTuner = !showTuner;
+                if (showTuner) LoadTunerFromCurrent();
+            }
+            if (showTuner && Input.GetKeyDown(KeyCode.Tab))
+            {
+                tunerIndex = (tunerIndex + 1) % tunerNames.Length;
+                LoadTunerFromCurrent();
+            }
             if (Input.GetKeyDown(KeyCode.F5))
             {
                 LoggerInstance.Msg("F5 was pressed!");
