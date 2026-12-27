@@ -261,21 +261,24 @@ namespace TestMod
                 tunerIndex = (tunerIndex + 1) % tunerNames.Length;
                 LoadTunerFromCurrent();
             }
-            if (Input.GetKeyDown(KeyCode.RightArrow))
-                tunerField = (tunerField + 1) % tunerFields.Length;
-            if (Input.GetKeyDown(KeyCode.LeftArrow))
+            // [ = up/prev field, ] = down/next field
+            if (Input.GetKeyDown(KeyCode.LeftBracket))
                 tunerField = (tunerField - 1 + tunerFields.Length) % tunerFields.Length;
+            if (Input.GetKeyDown(KeyCode.RightBracket))
+                tunerField = (tunerField + 1) % tunerFields.Length;
 
             float step = 0f;
-            if (tunerField >= 0 && tunerField <= 2) step = 0.05f;       // position
+            if (tunerField >= 0 && tunerField <= 2) step = 5f;          // position
             else if (tunerField >= 3 && tunerField <= 5) step = 5f;      // rotation
-            else step = 0.05f;                                            // scale
+            else step = 25f;                                              // scale
 
             // hold LeftShift for bigger step
             if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) step *= 5f;
 
-            if (Input.GetKeyDown(KeyCode.UpArrow)) AddTunerValue(step);
-            if (Input.GetKeyDown(KeyCode.DownArrow)) AddTunerValue(-step);
+            bool plus = Input.GetKeyDown(KeyCode.Equals) || Input.GetKeyDown(KeyCode.KeypadPlus);
+            bool minus = Input.GetKeyDown(KeyCode.Minus) || Input.GetKeyDown(KeyCode.KeypadMinus);
+            if (plus) AddTunerValue(step);
+            if (minus) AddTunerValue(-step);
 
             if (Input.GetKeyDown(KeyCode.P)) // log
             {
@@ -296,8 +299,8 @@ namespace TestMod
         {
             if (!showTuner) return;
             GUI.Box(new Rect(20, 20, 430, 260), "TestMod Tuner");
-            GUI.Label(new Rect(30, 45, 400, 20), "Ins: hide | Tab: item | Left/Right: field | Up/Down: +- | P: log | R: reset");
-            GUI.Label(new Rect(30, 65, 400, 20), "Shift=bigger step. Rot 5deg, Pos/Scale 0.05. Home=FreeCam");
+            GUI.Label(new Rect(30, 45, 400, 20), "Ins: hide | Tab: item | [: up | ]: down | +/-: change | P: log | R: reset");
+            GUI.Label(new Rect(30, 65, 400, 20), "Shift=bigger step. Pos 5, Rot 5deg, Scale 25. Home=FreeCam");
             GUI.Label(new Rect(30, 90, 400, 22), "Item: " + tunerNames[tunerIndex]);
 
             string[] labels = new string[]

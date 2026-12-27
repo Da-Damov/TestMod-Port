@@ -179,9 +179,9 @@ namespace TestMod
                 case "SusSword":
                     meshName = "Cube";
                     textureName = "SusSword";
-                    localPos = new Vector3(0f, 0f, 0f);
-                    localEuler = new Vector3(0f, 70f, 180f);
-                    localScale = new Vector3(2000f, 2000f, 2000f);
+                    localPos = new Vector3(35f, 80f, 0f);
+                    localEuler = new Vector3(120f, 160f, 170f);
+                    localScale = new Vector3(2500f, 2500f, 2500f);
                     break;
                 case "CustomBow":
                     meshName = "Elven Long Bow";
