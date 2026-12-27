@@ -167,6 +167,14 @@ namespace TestMod
         private Vector3 tunerRot = Vector3.zero;
         private Vector3 tunerScale = Vector3.one;
 
+        // Sword swing animation
+        private float swordAnimSpeed = 8f;
+        private float swordAnimT = 0f;
+        private bool swordAnimPlaying = false;
+        private bool swordAnimForward = true;
+        private Vector3 swordAnimBasePos = new Vector3(35f, 80f, 0f);
+        private Vector3 swordAnimTargetPos = new Vector3(35f, 40f, 135f);
+
         private void LoadTunerFromCurrent()
         {
             string name = tunerNames[tunerIndex];
@@ -308,6 +316,10 @@ namespace TestMod
                 ApplyTuner();
                 MelonLogger.Msg($"[Tuner] Reset {name}");
             }
+
+            // Sword anim speed tuning (N/M)
+            if (Input.GetKeyDown(KeyCode.N)) { swordAnimSpeed = Mathf.Max(0.1f, swordAnimSpeed - 0.5f); MelonLogger.Msg("[Tuner] swordAnimSpeed=" + swordAnimSpeed); }
+            if (Input.GetKeyDown(KeyCode.M)) { swordAnimSpeed += 0.5f; MelonLogger.Msg("[Tuner] swordAnimSpeed=" + swordAnimSpeed); }
         }
 
         public override void OnGUI()
@@ -336,6 +348,7 @@ namespace TestMod
                 GUI.Label(new Rect(30, 115 + i * 14, 400, 20), prefix + labels[i]);
             }
             GUI.Label(new Rect(30, 245, 400, 20), $"Current: {tunerFields[tunerField]} = {GetTunerValue():F3}");
+            GUI.Label(new Rect(30, 260, 400, 20), $"SwordAnimSpeed: {swordAnimSpeed:F2} (N/M)  target={swordAnimTargetPos}");
         }
 
         public override void OnSceneWasLoaded(int buildIndex, string sceneName)
@@ -428,7 +441,7 @@ namespace TestMod
             var harmony = new HarmonyLib.Harmony("com.testmod.translationpatch");
             harmony.PatchAll();
             Debug.Log("MyMod: Harmony patches applied!");
-            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v10 (bow-parentname-hide+3rdperson-cursorlock)");
+            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v11 (sword-anim+tunerspeed+bow-cooldown+layerfix)");
             LoggerInstance.Msg(Path.Combine(Application.persistentDataPath, "recipe"));
         }
 
@@ -755,10 +768,46 @@ namespace TestMod
             }
         }
 
+        private void UpdateSwordAnim()
+        {
+            if (!LoadModResource.SpawnedModels.TryGetValue("SusSword", out var sm) || sm == null) return;
+            if (!sm.activeInHierarchy) { swordAnimPlaying = false; swordAnimT = 0f; swordAnimForward = true; return; }
+
+            if (Input.GetMouseButtonDown(0) && !swordAnimPlaying)
+            {
+                swordAnimPlaying = true;
+                swordAnimForward = true;
+                swordAnimT = 0f;
+                swordAnimBasePos = sm.transform.localPosition;
+            }
+
+            if (!swordAnimPlaying) return;
+
+            float dt = Time.deltaTime * swordAnimSpeed;
+            if (swordAnimForward)
+            {
+                swordAnimT += dt;
+                if (swordAnimT >= 1f) { swordAnimT = 1f; swordAnimForward = false; }
+            }
+            else
+            {
+                swordAnimT -= dt;
+                if (swordAnimT <= 0f)
+                {
+                    swordAnimT = 0f;
+                    swordAnimPlaying = false;
+                    sm.transform.localPosition = swordAnimBasePos;
+                    return;
+                }
+            }
+            sm.transform.localPosition = Vector3.Lerp(swordAnimBasePos, swordAnimTargetPos, swordAnimT);
+        }
+
         public override void OnUpdate()
         {
             HandleTunerKeys();
             HandleFreeCamKeys();
+            UpdateSwordAnim();
             if (Input.GetKeyDown(KeyCode.F4))
             {
                 ToggleThirdPerson();
@@ -966,7 +1015,7 @@ namespace TestMod
             }
 
             susSword.effects = new List<InvEffect>();
-            susSword.effects.Add(new InvEffect() { id = InvEffect.Identifier.NormalDamage, modifier = InvEffect.Modifier.Percent, amount = 0.75f, duration = 0 });
+            susSword.effects.Add(new InvEffect() { id = InvEffect.Identifier.NormalDamage, modifier = InvEffect.Modifier.Percent, amount = 0.075f, duration = 0 });
             susSword.effects.Add(new InvEffect() { id = InvEffect.Identifier.EarthMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 0 });
             susSword.effects.Add(new InvEffect() { id = InvEffect.Identifier.FireMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 5 });
             susSword.effects.Add(new InvEffect() { id = InvEffect.Identifier.LightningMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 5 });
@@ -1138,7 +1187,7 @@ namespace TestMod
                     bowComponent.transform.localRotation = bow.transform.localRotation;
                     bowComponent.transform.localScale = bow.transform.localScale;
                     bowComponent.gameObject.name = "CustomBow";
-                    bowComponent.coolDown = 0.7f;
+                    bowComponent.coolDown = 0.14f; // 5x faster
                     // Keep all references vanilla for shooting reliability.
                     // Attach visual non-destructively to the gun tool (no reference replacement).
                     var gunEnabler = bowComponent.gameObject.GetComponent<GunEnabler>();

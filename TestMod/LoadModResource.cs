@@ -432,6 +432,18 @@ namespace TestMod
 
         // ---------- Attach helpers ----------
 
+        private static void SetLayerRecursively(GameObject go, int layer)
+        {
+            if (go == null) return;
+            try
+            {
+                go.layer = layer;
+                foreach (Transform t in go.GetComponentsInChildren<Transform>(true))
+                    if (t != null) t.gameObject.layer = layer;
+            }
+            catch { }
+        }
+
         public static void Attach(GameObject parent, string resourceName)
         {
             GameObject child = LoadResource<GameObject>(resourceName);
@@ -443,6 +455,7 @@ namespace TestMod
             child.transform.localPosition = pos;
             child.transform.localRotation = rot;
             child.transform.localScale = scl;
+            SetLayerRecursively(child, parent.layer);
             child.SetActive(true);
             SpawnedModels[resourceName] = child;
             if (!DefaultPos.ContainsKey(resourceName))
@@ -556,6 +569,7 @@ namespace TestMod
                     t.localPosition = model.transform.localPosition;
                     t.localRotation = model.transform.localRotation;
                     t.localScale = model.transform.localScale;
+                    SetLayerRecursively(targetMr.gameObject, handTool.layer);
 
                     SpawnedModels[resourceName] = targetMr.gameObject;
                     if (!DefaultPos.ContainsKey(resourceName))
@@ -577,6 +591,7 @@ namespace TestMod
                     t.localPosition = model.transform.localPosition;
                     t.localRotation = model.transform.localRotation;
                     t.localScale = model.transform.localScale;
+                    SetLayerRecursively(targetSr.gameObject, handTool.layer);
 
                     SpawnedModels[resourceName] = targetSr.gameObject;
                     if (!DefaultPos.ContainsKey(resourceName))
@@ -657,6 +672,7 @@ namespace TestMod
                 inst.transform.localPosition = pos;
                 inst.transform.localRotation = rot;
                 inst.transform.localScale = scl;
+                SetLayerRecursively(inst, handTool.layer);
                 inst.SetActive(true);
                 SpawnedModels[resourceName] = inst;
                 if (!DefaultPos.ContainsKey(resourceName))
