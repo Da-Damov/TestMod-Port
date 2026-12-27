@@ -199,10 +199,10 @@ namespace TestMod
             }
 
             Texture2D tex = LoadResource<Texture2D>(textureName);
-            Shader shader = FindSafeShader();
-            if (shader == null)
+            Material mat = CreateModelMaterial(tex);
+            if (mat == null)
             {
-                MelonLoader.MelonLogger.Warning("[TestMod] No shader found for model '" + name + "'");
+                MelonLoader.MelonLogger.Warning("[TestMod] No material/shader found for model '" + name + "'");
                 return null;
             }
 
@@ -211,8 +211,6 @@ namespace TestMod
             var mf = go.AddComponent<MeshFilter>();
             mf.sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            var mat = new Material(shader);
-            if (tex != null) mat.mainTexture = tex;
             mr.sharedMaterial = mat;
 
             go.transform.localPosition = localPos;
@@ -227,6 +225,48 @@ namespace TestMod
         {
             try { var s = Shader.Find(name); if (s != null) return s; } catch (Exception) { }
             return null;
+        }
+
+        private static Material CreateModelMaterial(Texture2D tex)
+        {
+            try
+            {
+                // Clone a real in-game mesh material so shader/pipeline keywords match exactly.
+                foreach (var r in Resources.FindObjectsOfTypeAll<MeshRenderer>())
+                {
+                    if (r == null) continue;
+                    var sm = r.sharedMaterial;
+                    if (sm == null || sm.shader == null) continue;
+                    string sn = sm.shader.name ?? "";
+                    if (sn.Contains("Hidden") || sn.Contains("GUI") || sn.Contains("Sprite") || sn.Contains("Particle") || sn.Contains("UI")) continue;
+                    // Prefer a simple diffuse/lit shader
+                    var mat = new Material(sm);
+                    if (tex != null) mat.mainTexture = tex;
+                    return mat;
+                }
+                foreach (var r in Resources.FindObjectsOfTypeAll<SkinnedMeshRenderer>())
+                {
+                    if (r == null) continue;
+                    var sm = r.sharedMaterial;
+                    if (sm == null || sm.shader == null) continue;
+                    string sn = sm.shader.name ?? "";
+                    if (sn.Contains("Hidden") || sn.Contains("GUI") || sn.Contains("Sprite")) continue;
+                    var mat = new Material(sm);
+                    if (tex != null) mat.mainTexture = tex;
+                    return mat;
+                }
+            }
+            catch (Exception ex)
+            {
+                MelonLoader.MelonLogger.Warning("[TestMod] CreateModelMaterial borrow failed: " + ex.Message);
+            }
+
+            // Fallback: shader by name
+            Shader shader = FindSafeShader();
+            if (shader == null) return null;
+            var m2 = new Material(shader);
+            if (tex != null) m2.mainTexture = tex;
+            return m2;
         }
 
         private static Shader FindSafeShader()
