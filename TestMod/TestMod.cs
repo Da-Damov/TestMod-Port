@@ -421,9 +421,6 @@ namespace TestMod
         }
 
         private readonly System.Collections.Generic.List<Canvas> disabledCanvasesForFreeCam = new System.Collections.Generic.List<Canvas>();
-        private Transform freeCamOriginalParent = null;
-        private Vector3 freeCamOriginalLocalPos;
-        private Quaternion freeCamOriginalLocalRot;
 
         private void SetFreeCamState(bool enabled)
         {
@@ -435,57 +432,25 @@ namespace TestMod
                     disabledCharControllers.Clear();
                     disabledCanvasesForFreeCam.Clear();
 
-                    // Detach camera from player rig so it doesn't jitter with body.
-                    var cam = Camera.main;
-                    if (cam != null)
-                    {
-                        freeCamOriginalParent = cam.transform.parent;
-                        freeCamOriginalLocalPos = cam.transform.localPosition;
-                        freeCamOriginalLocalRot = cam.transform.localRotation;
-                        freeCamPos = cam.transform.position;
-                        freeCamRot = cam.transform.eulerAngles;
-                        cam.transform.SetParent(null, true);
-                    }
-
-                    // Disable character controllers to stop body movement.
+                    // Disable character controllers -> noclip (no collision)
                     foreach (var cc in UnityEngine.Object.FindObjectsOfType<CharacterController>())
                     {
                         if (cc != null && cc.enabled) { cc.enabled = false; disabledCharControllers.Add(cc); }
                     }
 
-                    // Disable common look/move/camera-control behaviours by name.
-                    foreach (var mb in UnityEngine.Object.FindObjectsOfType<MonoBehaviour>())
-                    {
-                        if (mb == null || !mb.enabled) continue;
-                        var n = mb.GetType().Name.ToLowerInvariant();
-                        if (n.Contains("playermovement") || n.Contains("playercontroller") || n.Contains("fpscontroller") ||
-                            n.Contains("charactercontrol") || n.Contains("mouselook") || n.Contains("cameralook") ||
-                            n.Contains("lookcontroller") || n.Contains("headbob") || n.Contains("cameracontroller") ||
-                            n.Contains("inputmanager") || n.Contains("playerinput"))
-                        {
-                            mb.enabled = false;
-                            disabledForFreeCam.Add(mb);
-                        }
-                    }
-
-                    // Hide UI canvases (like F1) but keep our IMGUI tuner.
+                    // Hide UI canvases (like F1) but keep our IMGUI tuner/debug canvas.
                     foreach (var c in UnityEngine.Object.FindObjectsOfType<Canvas>())
                     {
                         if (c == null || !c.enabled) continue;
-                        // don't touch our debug canvas
                         if (c.gameObject != null && c.gameObject.name == "DebugCanvas") continue;
                         c.enabled = false;
                         disabledCanvasesForFreeCam.Add(c);
                     }
 
-                    try { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; } catch { }
+                    MelonLogger.Msg("[Tuner] FreeCam ON: noclip+fly, UI hidden. Home to disable.");
                 }
                 else
                 {
-                    foreach (var mb in disabledForFreeCam)
-                    {
-                        try { if (mb != null) mb.enabled = true; } catch { }
-                    }
                     foreach (var cc in disabledCharControllers)
                     {
                         try { if (cc != null) cc.enabled = true; } catch { }
@@ -497,17 +462,7 @@ namespace TestMod
                     disabledForFreeCam.Clear();
                     disabledCharControllers.Clear();
                     disabledCanvasesForFreeCam.Clear();
-
-                    var cam = Camera.main;
-                    if (cam != null && freeCamOriginalParent != null)
-                    {
-                        cam.transform.SetParent(freeCamOriginalParent, false);
-                        cam.transform.localPosition = freeCamOriginalLocalPos;
-                        cam.transform.localRotation = freeCamOriginalLocalRot;
-                    }
-                    freeCamOriginalParent = null;
-
-                    try { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; } catch { }
+                    MelonLogger.Msg("[Tuner] FreeCam OFF.");
                 }
             }
             catch (System.Exception ex)
@@ -519,57 +474,28 @@ namespace TestMod
         private void HandleFreeCamKeys()
         {
             if (!freeCam) return;
-            var cam = Camera.main;
-            if (cam == null) return;
-            try { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; } catch { }
+            // Noclip/fly: move player/root manually (camera stays attached to rig)
+            var target = (disabledCharControllers.Count > 0 && disabledCharControllers[0] != null)
+                ? disabledCharControllers[0].transform
+                : (Camera.main != null ? Camera.main.transform.root : null);
+            if (target == null) return;
+
             float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 20f : 6f;
             Vector3 move = Vector3.zero;
-            // WASD + arrows for camera movement (as requested)
-            if (Input.GetKey(KeyCode.W)) move += cam.transform.forward;
-            if (Input.GetKey(KeyCode.S)) move -= cam.transform.forward;
-            if (Input.GetKey(KeyCode.A)) move -= cam.transform.right;
-            if (Input.GetKey(KeyCode.D)) move += cam.transform.right;
-            if (Input.GetKey(KeyCode.Space)) move += Vector3.up;
-            if (Input.GetKey(KeyCode.LeftControl)) move -= Vector3.up;
-            // fallback IJKL
-            if (Input.GetKey(KeyCode.I)) move += cam.transform.forward;
-            if (Input.GetKey(KeyCode.K)) move -= cam.transform.forward;
-            if (Input.GetKey(KeyCode.J)) move -= cam.transform.right;
-            if (Input.GetKey(KeyCode.L)) move += cam.transform.right;
-            if (Input.GetKey(KeyCode.U)) move += Vector3.up;
-            if (Input.GetKey(KeyCode.O)) move -= Vector3.up;
-            if (move.sqrMagnitude > 0.0001f) freeCamPos += move.normalized * speed * Time.deltaTime;
-
-            // Mouse look for freecam (since game look controllers are disabled)
-            try
-            {
-                float mx = Input.GetAxis("Mouse X");
-                float my = Input.GetAxis("Mouse Y");
-                freeCamRot.y += mx * 2.5f;
-                freeCamRot.x -= my * 2.5f;
-                if (freeCamRot.x > 89f) freeCamRot.x = 89f;
-                if (freeCamRot.x < -89f) freeCamRot.x = -89f;
-            }
-            catch { }
-
-            if (!showTuner) // when tuner open, arrows control tuner
-            {
-                float rotSpeed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 120f : 60f;
-                if (Input.GetKey(KeyCode.LeftArrow)) freeCamRot.y -= rotSpeed * Time.deltaTime;
-                if (Input.GetKey(KeyCode.RightArrow)) freeCamRot.y += rotSpeed * Time.deltaTime;
-                if (Input.GetKey(KeyCode.UpArrow)) freeCamRot.x -= rotSpeed * Time.deltaTime;
-                if (Input.GetKey(KeyCode.DownArrow)) freeCamRot.x += rotSpeed * Time.deltaTime;
-            }
+            var cam = Camera.main != null ? Camera.main.transform : target;
+            if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.I)) move += cam.forward;
+            if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.K)) move -= cam.forward;
+            if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.J)) move -= cam.right;
+            if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.L)) move += cam.right;
+            if (Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.U)) move += Vector3.up;
+            if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.O)) move -= Vector3.up;
+            if (move.sqrMagnitude > 0.0001f)
+                target.position += move.normalized * speed * Time.deltaTime;
         }
 
         public override void OnLateUpdate()
         {
-            if (!freeCam) return;
-            try { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; } catch { }
-            var cam = Camera.main;
-            if (cam == null) return;
-            cam.transform.position = freeCamPos;
-            cam.transform.rotation = Quaternion.Euler(freeCamRot);
+            // no camera detach; freecam moves the player/root in Update
         }
 
         public override void OnUpdate()
@@ -752,6 +678,14 @@ namespace TestMod
                         if (hand != null)
                         {
                             LoadModResource.ReplaceVisual(hand, "SusSword", tool);
+                            // extra safety: hide any remaining vanilla renderers in whole tool
+                            LoadModResource.HideRenderers(tool);
+                            // but keep our spawned model visible
+                            if (LoadModResource.SpawnedModels.TryGetValue("SusSword", out var sm) && sm != null)
+                            {
+                                foreach (var r in sm.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = true;
+                                var mr = sm.GetComponent<Renderer>(); if (mr != null) mr.enabled = true;
+                            }
                             LoggerInstance.Msg("SusSword ReplaceVisual called");
                         }
                         else
@@ -961,6 +895,16 @@ namespace TestMod
                         if (gunTool != null)
                         {
                             LoadModResource.ReplaceVisual(gunTool, "CustomBow", bowComponent.gameObject);
+                            // extra safety: hide vanilla renderers that may live outside searched roots
+                            LoadModResource.HideRenderers(bowComponent.gameObject);
+                            if (bowComponent.bowObject != null) LoadModResource.HideRenderers(bowComponent.bowObject);
+                            if (gunTool != null) LoadModResource.HideRenderers(gunTool);
+                            // keep our model visible
+                            if (LoadModResource.SpawnedModels.TryGetValue("CustomBow", out var sm) && sm != null)
+                            {
+                                foreach (var r in sm.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = true;
+                                var mr = sm.GetComponent<Renderer>(); if (mr != null) mr.enabled = true;
+                            }
                             LoggerInstance.Msg("CustomBow ReplaceVisual called");
                         }
                         else

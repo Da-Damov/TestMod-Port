@@ -457,6 +457,12 @@ namespace TestMod
         /// Hides extra vanilla renderers to avoid double-visual.
         /// Falls back to AttachVisual if no suitable renderer found.
         /// </summary>
+        public static void HideRenderers(GameObject root)
+        {
+            if (root == null) return;
+            try { foreach (var r in root.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = false; } catch { }
+        }
+
         public static void ReplaceVisual(GameObject handTool, string resourceName, GameObject extraHideRoot = null)
         {
             GameObject model = LoadResource<GameObject>(resourceName);
@@ -469,24 +475,38 @@ namespace TestMod
 
                 // Collect candidate targets from handTool first, then extraHideRoot.
                 var candidates = new System.Collections.Generic.List<MeshRenderer>();
-                foreach (var r in handTool.GetComponentsInChildren<MeshRenderer>(true))
-                    if (r != null) candidates.Add(r);
-                if (extraHideRoot != null && extraHideRoot != handTool)
+                var skinnedCandidates = new System.Collections.Generic.List<SkinnedMeshRenderer>();
+                void Collect(GameObject root)
                 {
-                    foreach (var r in extraHideRoot.GetComponentsInChildren<MeshRenderer>(true))
+                    if (root == null) return;
+                    foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
                         if (r != null && !candidates.Contains(r)) candidates.Add(r);
+                    foreach (var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                        if (r != null && !skinnedCandidates.Contains(r)) skinnedCandidates.Add(r);
                 }
+                Collect(handTool);
+                if (extraHideRoot != null && extraHideRoot != handTool) Collect(extraHideRoot);
 
                 MeshRenderer targetMr = candidates.Count > 0 ? candidates[0] : null;
+                SkinnedMeshRenderer targetSr = (targetMr == null && skinnedCandidates.Count > 0) ? skinnedCandidates[0] : null;
 
-                // Hide all mesh/skinned renderers in both roots except target.
+                // Hide all mesh/skinned renderers in both roots except chosen target.
                 void HideAll(GameObject root)
                 {
                     if (root == null) return;
                     foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
                         if (r != null && r != targetMr) r.enabled = false;
                     foreach (var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                        if (r != null) r.enabled = false;
+                        if (r != null && r != targetSr) r.enabled = false;
+                    // catch any other renderer types
+                    try {
+                        foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                        {
+                            if (r == null) continue;
+                            bool isTarget = (targetMr != null && r == targetMr) || (targetSr != null && r == targetSr);
+                            if (!isTarget) r.enabled = false;
+                        }
+                    } catch { }
                 }
                 HideAll(handTool);
                 if (extraHideRoot != null) HideAll(extraHideRoot);
@@ -501,41 +521,62 @@ namespace TestMod
                         var pr = p.GetComponent<MeshRenderer>();
                         if (pr != null && pr != targetMr) pr.enabled = false;
                         var psr = p.GetComponent<SkinnedMeshRenderer>();
-                        if (psr != null) psr.enabled = false;
+                        if (psr != null && psr != targetSr) psr.enabled = false;
                         p = p.parent; up++;
                     }
                 }
                 catch { }
 
-                if (targetMr == null)
+                if (targetMr == null && targetSr == null)
                 {
-                    // No existing MeshRenderer to replace - fall back to attach (non-destructive visual)
-                    MelonLoader.MelonLogger.Warning("[TestMod] ReplaceVisual: no MeshRenderer target for " + resourceName + ", falling back");
+                    MelonLoader.MelonLogger.Warning("[TestMod] ReplaceVisual: no renderer target for " + resourceName + ", falling back");
                     AttachVisual(handTool, resourceName, extraHideRoot);
                     return;
                 }
 
-                var targetMf = targetMr.GetComponent<MeshFilter>();
-                if (targetMf == null) targetMf = targetMr.gameObject.AddComponent<MeshFilter>();
-                targetMf.sharedMesh = srcMf.sharedMesh;
-                targetMr.sharedMaterial = srcMr.sharedMaterial;
-                targetMr.enabled = true;
-
-                // Apply baked transform as starting point (animation may override some axes)
-                var t = targetMr.transform;
-                t.localPosition = model.transform.localPosition;
-                t.localRotation = model.transform.localRotation;
-                t.localScale = model.transform.localScale;
-
-                // Register for tuner
-                SpawnedModels[resourceName] = targetMr.gameObject;
-                if (!DefaultPos.ContainsKey(resourceName))
+                if (targetMr != null)
                 {
-                    DefaultPos[resourceName] = t.localPosition;
-                    DefaultRot[resourceName] = t.localEulerAngles;
-                    DefaultScale[resourceName] = t.localScale;
+                    var targetMf = targetMr.GetComponent<MeshFilter>();
+                    if (targetMf == null) targetMf = targetMr.gameObject.AddComponent<MeshFilter>();
+                    targetMf.sharedMesh = srcMf.sharedMesh;
+                    targetMr.sharedMaterial = srcMr.sharedMaterial;
+                    targetMr.enabled = true;
+
+                    var t = targetMr.transform;
+                    t.localPosition = model.transform.localPosition;
+                    t.localRotation = model.transform.localRotation;
+                    t.localScale = model.transform.localScale;
+
+                    SpawnedModels[resourceName] = targetMr.gameObject;
+                    if (!DefaultPos.ContainsKey(resourceName))
+                    {
+                        DefaultPos[resourceName] = t.localPosition;
+                        DefaultRot[resourceName] = t.localEulerAngles;
+                        DefaultScale[resourceName] = t.localScale;
+                    }
+                    MelonLoader.MelonLogger.Msg("[TestMod] ReplaceVisual applied " + resourceName + " on MeshRenderer " + t.name + " (mr=" + candidates.Count + " sr=" + skinnedCandidates.Count + ")");
                 }
-                MelonLoader.MelonLogger.Msg("[TestMod] ReplaceVisual applied " + resourceName + " on " + t.name + " (candidates=" + candidates.Count + ")");
+                else
+                {
+                    // Skinned target: swap mesh/material, keep its bones/transform animation.
+                    targetSr.sharedMesh = srcMf.sharedMesh;
+                    targetSr.sharedMaterial = srcMr.sharedMaterial;
+                    targetSr.enabled = true;
+
+                    var t = targetSr.transform;
+                    t.localPosition = model.transform.localPosition;
+                    t.localRotation = model.transform.localRotation;
+                    t.localScale = model.transform.localScale;
+
+                    SpawnedModels[resourceName] = targetSr.gameObject;
+                    if (!DefaultPos.ContainsKey(resourceName))
+                    {
+                        DefaultPos[resourceName] = t.localPosition;
+                        DefaultRot[resourceName] = t.localEulerAngles;
+                        DefaultScale[resourceName] = t.localScale;
+                    }
+                    MelonLoader.MelonLogger.Msg("[TestMod] ReplaceVisual applied " + resourceName + " on SkinnedMeshRenderer " + t.name + " (mr=" + candidates.Count + " sr=" + skinnedCandidates.Count + ")");
+                }
             }
             catch (Exception ex)
             {
@@ -560,13 +601,7 @@ namespace TestMod
                 void HideIn(GameObject root)
                 {
                     if (root == null) return;
-                    foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
-                    {
-                        if (r == null) continue;
-                        targets.Add(r.transform);
-                        r.enabled = false;
-                    }
-                    foreach (var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    foreach (var r in root.GetComponentsInChildren<Renderer>(true))
                     {
                         if (r == null) continue;
                         targets.Add(r.transform);
@@ -577,15 +612,13 @@ namespace TestMod
                 HideIn(handTool);
                 if (extraHideRoot != null && extraHideRoot != handTool) HideIn(extraHideRoot);
 
-                // Also hide on parent a couple levels (some tools render from sibling/parent objects)
+                // Also hide on parent chain
                 var p = handTool.transform != null ? handTool.transform.parent : null;
                 int up = 0;
-                while (p != null && up < 2)
+                while (p != null && up < 4)
                 {
-                    var pr = p.GetComponent<MeshRenderer>();
-                    if (pr != null) { targets.Add(p); pr.enabled = false; }
-                    var psr = p.GetComponent<SkinnedMeshRenderer>();
-                    if (psr != null) { targets.Add(p); psr.enabled = false; }
+                    foreach (var r in p.GetComponents<Renderer>())
+                        if (r != null) { targets.Add(p); r.enabled = false; }
                     p = p.parent;
                     up++;
                 }
