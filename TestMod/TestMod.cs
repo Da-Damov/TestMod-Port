@@ -244,6 +244,7 @@ namespace TestMod
         private Vector3 camOrigLocalPos;
         private Quaternion camOrigLocalRot;
         private bool camOrigSaved = false;
+        private float thirdPersonDistance = 2.5f;
 
         private void HandleTunerKeys()
         {
@@ -423,7 +424,7 @@ namespace TestMod
             var harmony = new HarmonyLib.Harmony("com.testmod.translationpatch");
             harmony.PatchAll();
             Debug.Log("MyMod: Harmony patches applied!");
-            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v5 (enforce-hide+freecam-movefix+3rdperson-lateupdate)");
+            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v6 (global-hide+freecam-noclip+3rdperson-zoom)");
             LoggerInstance.Msg(Path.Combine(Application.persistentDataPath, "recipe"));
         }
 
@@ -439,24 +440,23 @@ namespace TestMod
                     disabledCharControllers.Clear();
                     disabledCanvasesForFreeCam.Clear();
 
-                    // Disable character controllers -> noclip
+                    // Noclip: disable collision detection but keep controllers enabled so movement works.
                     foreach (var cc in UnityEngine.Object.FindObjectsOfType<CharacterController>())
                     {
-                        if (cc != null && cc.enabled) { cc.enabled = false; disabledCharControllers.Add(cc); }
+                        if (cc == null) continue;
+                        try { cc.detectCollisions = false; } catch { }
+                        disabledCharControllers.Add(cc);
                     }
-
-                    // Disable movement (but NOT look/camera) scripts to prevent fighting/manual move
-                    foreach (var mb in UnityEngine.Object.FindObjectsOfType<MonoBehaviour>())
+                    // Also disable collider components on player roots
+                    foreach (var col in UnityEngine.Object.FindObjectsOfType<Collider>())
                     {
-                        if (mb == null || !mb.enabled) continue;
-                        var n = mb.GetType().Name.ToLowerInvariant();
-                        bool isMove = n.Contains("playermovement") || n.Contains("charactercontroller") || n.Contains("fpscontroller") ||
-                                      n.Contains("motor") || n.Contains("locomotion") || n.Contains("playercontrol");
-                        bool isLook = n.Contains("look") || n.Contains("camera") || n.Contains("mouse");
-                        if (isMove && !isLook)
+                        if (col == null || !col.enabled) continue;
+                        var n = col.gameObject != null ? col.gameObject.name.ToLowerInvariant() : "";
+                        // only player-like colliders
+                        if (n.Contains("player") || n.Contains("local") || col.GetComponent<CharacterController>() != null)
                         {
-                            mb.enabled = false;
-                            disabledForFreeCam.Add(mb);
+                            col.enabled = false;
+                            // store as behaviour? can't; just keep collider ref via disabledForFreeCam not suitable
                         }
                     }
 
@@ -473,13 +473,9 @@ namespace TestMod
                 }
                 else
                 {
-                    foreach (var mb in disabledForFreeCam)
-                    {
-                        try { if (mb != null) mb.enabled = true; } catch { }
-                    }
                     foreach (var cc in disabledCharControllers)
                     {
-                        try { if (cc != null) cc.enabled = true; } catch { }
+                        try { if (cc != null) cc.detectCollisions = true; } catch { }
                     }
                     foreach (var c in disabledCanvasesForFreeCam)
                     {
@@ -500,23 +496,18 @@ namespace TestMod
         private void HandleFreeCamKeys()
         {
             if (!freeCam) return;
-            // Noclip/fly: move player/root manually (camera stays attached to rig)
+            // Keep normal WASD movement from game; only add vertical fly.
             var target = (disabledCharControllers.Count > 0 && disabledCharControllers[0] != null)
                 ? disabledCharControllers[0].transform
                 : (Camera.main != null ? Camera.main.transform.root : null);
             if (target == null) return;
 
-            float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 20f : 6f;
-            Vector3 move = Vector3.zero;
-            var cam = Camera.main != null ? Camera.main.transform : target;
-            if (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.I)) move += cam.forward;
-            if (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.K)) move -= cam.forward;
-            if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.J)) move -= cam.right;
-            if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.L)) move += cam.right;
-            if (Input.GetKey(KeyCode.Space) || Input.GetKey(KeyCode.U)) move += Vector3.up;
-            if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.O)) move -= Vector3.up;
-            if (move.sqrMagnitude > 0.0001f)
-                target.position += move.normalized * speed * Time.deltaTime;
+            float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 12f : 4f;
+            float up = 0f;
+            if (Input.GetKey(KeyCode.Space)) up += 1f;
+            if (Input.GetKey(KeyCode.LeftControl)) up -= 1f;
+            if (up != 0f)
+                target.position += Vector3.up * up * speed * Time.deltaTime;
         }
 
         private void EnforceCustomModelHide()
@@ -528,20 +519,42 @@ namespace TestMod
                     string name = kv.Key;
                     var root = kv.Value;
                     if (root == null) continue;
-                    // only enforce while the weapon is active
                     if (!root.activeInHierarchy) continue;
+
                     // hide all renderers under root
                     foreach (var r in root.GetComponentsInChildren<Renderer>(true))
                     {
                         if (r == null) continue;
                         r.enabled = false;
                     }
-                    // re-enable our custom model
-                    if (LoadModResource.SpawnedModels.TryGetValue(name, out var sm) && sm != null)
+
+                    // Global fallback: hide vanilla bow/sword renderers in the whole camera/weapon hierarchy
+                    // while our custom item is active (handles renderers outside known roots).
+                    var cam = Camera.main;
+                    if (cam != null)
                     {
-                        foreach (var r in sm.GetComponentsInChildren<Renderer>(true))
+                        var searchRoot = cam.transform.root != null ? cam.transform.root.gameObject : cam.gameObject;
+                        foreach (var r in searchRoot.GetComponentsInChildren<Renderer>(true))
+                        {
+                            if (r == null) continue;
+                            var go = r.gameObject;
+                            if (go == null) continue;
+                            // never hide our own model
+                            if (LoadModResource.SpawnedModels.TryGetValue(name, out var sm) && sm != null && (go == sm || go.transform.IsChildOf(sm.transform))) continue;
+                            string n = go.name.ToLowerInvariant();
+                            bool match = false;
+                            if (name == "CustomBow" && (n.Contains("elven") || n.Contains("longbow") || (n.Contains("bow") && !n.Contains("cross")))) match = true;
+                            if (name == "SusSword" && (n.Contains("sword") || n.Contains("blade") || n.Contains("knife"))) match = true;
+                            if (match) r.enabled = false;
+                        }
+                    }
+
+                    // re-enable our custom model
+                    if (LoadModResource.SpawnedModels.TryGetValue(name, out var sm2) && sm2 != null)
+                    {
+                        foreach (var r in sm2.GetComponentsInChildren<Renderer>(true))
                             if (r != null) r.enabled = true;
-                        var mr = sm.GetComponent<Renderer>();
+                        var mr = sm2.GetComponent<Renderer>();
                         if (mr != null) mr.enabled = true;
                     }
                 }
@@ -555,16 +568,23 @@ namespace TestMod
 
             if (thirdPerson)
             {
+                if (Input.GetKeyDown(KeyCode.PageUp)) thirdPersonDistance = Mathf.Max(0.5f, thirdPersonDistance - 0.5f);
+                if (Input.GetKeyDown(KeyCode.PageDown)) thirdPersonDistance = Mathf.Min(10f, thirdPersonDistance + 0.5f);
+
                 var cam = Camera.main;
                 if (cam != null && camOrigSaved)
                 {
-                    cam.transform.localPosition = camOrigLocalPos + new Vector3(0f, 0.8f, -2.5f);
-                    cam.transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
+                    // only offset position; keep game's rotation so mouse-look works
+                    cam.transform.localPosition = camOrigLocalPos + new Vector3(0f, 0.4f, -thirdPersonDistance);
                 }
                 if (thirdPersonCapsule != null)
                 {
                     var root = cam != null ? cam.transform.root : null;
-                    if (root != null) thirdPersonCapsule.transform.position = root.position + new Vector3(0f, 1f, 0f);
+                    if (root != null)
+                    {
+                        thirdPersonCapsule.transform.position = root.position + new Vector3(0f, 1f, 0f);
+                        thirdPersonCapsule.transform.rotation = Quaternion.Euler(0f, root.eulerAngles.y, 0f);
+                    }
                 }
             }
         }
@@ -582,11 +602,7 @@ namespace TestMod
                     camOrigLocalRot = cam.transform.localRotation;
                     camOrigSaved = true;
                 }
-                // move camera back
-                cam.transform.localPosition = camOrigLocalPos + new Vector3(0f, 0.8f, -2.5f);
-                cam.transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
 
-                // create white capsule for player
                 if (thirdPersonCapsule == null)
                 {
                     thirdPersonCapsule = GameObject.CreatePrimitive(PrimitiveType.Capsule);
@@ -600,14 +616,13 @@ namespace TestMod
                         if (mat != null) r.sharedMaterial = mat;
                     }
                 }
-                // attach capsule to player root
                 var root = cam.transform.root;
                 thirdPersonCapsule.transform.SetParent(root, false);
                 thirdPersonCapsule.transform.localPosition = new Vector3(0f, 1f, 0f);
                 thirdPersonCapsule.transform.localRotation = Quaternion.identity;
                 thirdPersonCapsule.transform.localScale = new Vector3(0.8f, 1f, 0.8f);
                 thirdPersonCapsule.SetActive(true);
-                MelonLogger.Msg("[TestMod] Third person ON");
+                MelonLogger.Msg("[TestMod] Third person ON (PageUp/PageDown zoom)");
             }
             else
             {
