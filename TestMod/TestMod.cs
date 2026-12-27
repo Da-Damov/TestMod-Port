@@ -428,7 +428,7 @@ namespace TestMod
             var harmony = new HarmonyLib.Harmony("com.testmod.translationpatch");
             harmony.PatchAll();
             Debug.Log("MyMod: Harmony patches applied!");
-            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v8 (detached-freecam+3rdperson-pivot+bow-hide)");
+            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v9 (wheel-zoom+freecam-capsule+bow-dump)");
             LoggerInstance.Msg(Path.Combine(Application.persistentDataPath, "recipe"));
         }
 
@@ -479,6 +479,23 @@ namespace TestMod
                     }
 
                     try { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; } catch { }
+
+                    // show capsule body in freecam too
+                    if (thirdPersonCapsule == null)
+                    {
+                        thirdPersonCapsule = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                        thirdPersonCapsule.name = "TestMod_PlayerCapsule";
+                        var col = thirdPersonCapsule.GetComponent<Collider>();
+                        if (col != null) UnityEngine.Object.Destroy(col);
+                        var r = thirdPersonCapsule.GetComponent<MeshRenderer>();
+                        if (r != null)
+                        {
+                            var mat = LoadModResource.CreatePlainMaterial(Color.white);
+                            if (mat != null) r.sharedMaterial = mat;
+                        }
+                    }
+                    thirdPersonCapsule.SetActive(true);
+
                     MelonLogger.Msg("[Tuner] FreeCam ON (detached). Home to disable.");
                 }
                 else
@@ -497,6 +514,7 @@ namespace TestMod
                         cam.transform.localRotation = freeCamOrigLocalRot;
                     }
                     try { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; } catch { }
+                    if (thirdPersonCapsule != null && !thirdPerson) thirdPersonCapsule.SetActive(false);
                     MelonLogger.Msg("[Tuner] FreeCam OFF.");
                 }
             }
@@ -553,7 +571,7 @@ namespace TestMod
                     }
 
                     var cam = Camera.main;
-                    if (!dumpedBowRenderers && name == "CustomBow")
+                    if (name == "CustomBow" && (Input.GetKeyDown(KeyCode.Delete) || !dumpedBowRenderers))
                     {
                         dumpedBowRenderers = true;
                         var searchRoot = cam != null ? (cam.transform.root != null ? cam.transform.root.gameObject : cam.gameObject) : null;
@@ -567,9 +585,23 @@ namespace TestMod
                                 string nm = go != null ? go.name : "?";
                                 string p = (go != null && go.transform.parent != null) ? go.transform.parent.name : "?";
                                 MelonLogger.Msg("[TestMod][Dump] renderer " + i + " name=" + nm + " parent=" + p + " enabled=" + r.enabled + " type=" + r.GetType().Name);
-                                i++; if (i > 80) break;
+                                i++; if (i > 120) break;
                             }
                         }
+                        // also dump from whole scene (inactive included) for bow-like names
+                        try
+                        {
+                            foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>())
+                            {
+                                if (r == null) continue;
+                                var go = r.gameObject;
+                                if (go == null) continue;
+                                string nm = go.name.ToLowerInvariant();
+                                if (!(nm.Contains("bow") || nm.Contains("elven") || nm.Contains("arrow") || nm.Contains("custom"))) continue;
+                                string p = go.transform.parent != null ? go.transform.parent.name : "?";
+                                MelonLogger.Msg("[TestMod][DumpBow] name=" + go.name + " parent=" + p + " enabled=" + r.enabled + " active=" + go.activeInHierarchy + " type=" + r.GetType().Name);
+                            }
+                        } catch { }
                     }
 
                     // Global fallback: hide vanilla bow/sword renderers in camera/player hierarchy.
@@ -629,6 +661,15 @@ namespace TestMod
                     cam.transform.position = freeCamPos;
                     cam.transform.rotation = Quaternion.Euler(freeCamRot);
                 }
+                if (thirdPersonCapsule != null)
+                {
+                    var body = freeCamOrigParent != null ? freeCamOrigParent.root : null;
+                    if (body != null)
+                    {
+                        thirdPersonCapsule.transform.position = body.position + Vector3.up * 1.0f;
+                        thirdPersonCapsule.transform.rotation = Quaternion.Euler(0f, body.eulerAngles.y, 0f);
+                    }
+                }
                 return;
             }
 
@@ -636,6 +677,12 @@ namespace TestMod
             {
                 if (Input.GetKeyDown(KeyCode.PageUp)) thirdPersonDistance = Mathf.Max(0.5f, thirdPersonDistance - 0.5f);
                 if (Input.GetKeyDown(KeyCode.PageDown)) thirdPersonDistance = Mathf.Min(10f, thirdPersonDistance + 0.5f);
+                try
+                {
+                    float scroll = Input.GetAxis("Mouse ScrollWheel");
+                    if (scroll != 0f) thirdPersonDistance = Mathf.Clamp(thirdPersonDistance - scroll * 2f, 0.5f, 10f);
+                }
+                catch { }
 
                 var cam = Camera.main;
                 if (cam != null)
