@@ -552,10 +552,10 @@ namespace TestMod
                         r.enabled = false;
                     }
 
+                    var cam = Camera.main;
                     if (!dumpedBowRenderers && name == "CustomBow")
                     {
                         dumpedBowRenderers = true;
-                        var cam = Camera.main;
                         var searchRoot = cam != null ? (cam.transform.root != null ? cam.transform.root.gameObject : cam.gameObject) : null;
                         if (searchRoot != null)
                         {
@@ -573,7 +573,6 @@ namespace TestMod
                     }
 
                     // Global fallback: hide vanilla bow/sword renderers in camera/player hierarchy.
-                    var cam = Camera.main;
                     if (cam != null)
                     {
                         var searchRoot = cam.transform.root != null ? cam.transform.root.gameObject : cam.gameObject;
