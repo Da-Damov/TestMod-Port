@@ -187,8 +187,8 @@ namespace TestMod
                     meshName = "Elven Long Bow";
                     textureName = "Elven Long Bow Diffuse";
                     localPos = new Vector3(0f, 0f, 0f);
-                    localEuler = new Vector3(-90f, 0f, 90f);
-                    localScale = Vector3.one * 2.5f;
+                    localEuler = new Vector3(0f, 60f, -90f);
+                    localScale = new Vector3(3.65f, 2.8f, 2.5f);
                     break;
                 default:
                     return null;
