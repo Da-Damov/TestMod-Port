@@ -421,6 +421,9 @@ namespace TestMod
         }
 
         private readonly System.Collections.Generic.List<Canvas> disabledCanvasesForFreeCam = new System.Collections.Generic.List<Canvas>();
+        private Transform freeCamOriginalParent = null;
+        private Vector3 freeCamOriginalLocalPos;
+        private Quaternion freeCamOriginalLocalRot;
 
         private void SetFreeCamState(bool enabled)
         {
@@ -431,6 +434,18 @@ namespace TestMod
                     disabledForFreeCam.Clear();
                     disabledCharControllers.Clear();
                     disabledCanvasesForFreeCam.Clear();
+
+                    // Detach camera from player rig so it doesn't jitter with body.
+                    var cam = Camera.main;
+                    if (cam != null)
+                    {
+                        freeCamOriginalParent = cam.transform.parent;
+                        freeCamOriginalLocalPos = cam.transform.localPosition;
+                        freeCamOriginalLocalRot = cam.transform.localRotation;
+                        freeCamPos = cam.transform.position;
+                        freeCamRot = cam.transform.eulerAngles;
+                        cam.transform.SetParent(null, true);
+                    }
 
                     // Disable character controllers to stop body movement.
                     foreach (var cc in UnityEngine.Object.FindObjectsOfType<CharacterController>())
@@ -482,6 +497,16 @@ namespace TestMod
                     disabledForFreeCam.Clear();
                     disabledCharControllers.Clear();
                     disabledCanvasesForFreeCam.Clear();
+
+                    var cam = Camera.main;
+                    if (cam != null && freeCamOriginalParent != null)
+                    {
+                        cam.transform.SetParent(freeCamOriginalParent, false);
+                        cam.transform.localPosition = freeCamOriginalLocalPos;
+                        cam.transform.localRotation = freeCamOriginalLocalRot;
+                    }
+                    freeCamOriginalParent = null;
+
                     try { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; } catch { }
                 }
             }
