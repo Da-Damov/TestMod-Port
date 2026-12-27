@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using Il2Cpp;
+using Il2CppInterop.Runtime;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using Il2CppInterop.Runtime.Runtime;
 using UnityEngine;
 
 namespace TestMod
@@ -13,6 +16,11 @@ namespace TestMod
         private static Dictionary<string, UnityEngine.Object> resources = new Dictionary<string, UnityEngine.Object>();
         private static AssetBundle assetBundle;
         private static bool isBundleLoaded = false;
+
+        private static MethodInfo _loadAssetInjected;
+        private static Type _spanType;
+        private static FieldInfo _spanBegin;
+        private static FieldInfo _spanLength;
 
         public static void AddResource<T>(T resource, string name) where T : UnityEngine.Object
         {
@@ -42,10 +50,48 @@ namespace TestMod
                     isBundleLoaded = true;
                 }
                 Debug.Log($"Load res {name}");
-                resources[name] = assetBundle.LoadAsset<T>(name);
+                resources[name] = LoadAssetCompat(assetBundle, name, Il2CppType.Of<T>());
             }
             Debug.Log("Loaded res: " + resources[name].name);
-            return resources[name] as T;
+            return resources[name].TryCast<T>();
+        }
+
+        private static unsafe UnityEngine.Object LoadAssetCompat(AssetBundle bundle, string name, Il2CppSystem.Type type)
+        {
+            EnsureInjected();
+            fixed (char* ptr = name)
+            {
+                object span = Activator.CreateInstance(_spanType);
+                _spanBegin.SetValue(span, (IntPtr)ptr);
+                _spanLength.SetValue(span, name?.Length ?? 0);
+                object[] args = new object[] { IL2CPP.Il2CppObjectBaseToPtrNotNull(bundle), span, type };
+                IntPtr gcHandle = (IntPtr)_loadAssetInjected.Invoke(null, args);
+                if (gcHandle == IntPtr.Zero)
+                {
+                    return null;
+                }
+                return Il2CppObjectPool.Get<UnityEngine.Object>(gcHandle);
+            }
+        }
+
+        private static void EnsureInjected()
+        {
+            if (_loadAssetInjected != null)
+            {
+                return;
+            }
+            _loadAssetInjected = typeof(AssetBundle).GetMethod("LoadAsset_Internal_Injected", BindingFlags.NonPublic | BindingFlags.Static);
+            _spanType = typeof(UnityEngine.Object).Assembly.GetType("UnityEngine.Bindings.ManagedSpanWrapper");
+            if (_spanType == null)
+            {
+                throw new InvalidOperationException("ManagedSpanWrapper type not found");
+            }
+            _spanBegin = _spanType.GetField("begin", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            _spanLength = _spanType.GetField("length", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
+            if (_loadAssetInjected == null || _spanBegin == null || _spanLength == null)
+            {
+                throw new InvalidOperationException("AssetBundle injected load members not found");
+            }
         }
 
         /// <summary>

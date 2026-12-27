@@ -730,7 +730,7 @@ namespace TestMod
 
         protected void LoadRecipes()
         {
-            string path = Application.dataPath + "/../" + "Mods/Recipes/TestMod";
+            string path = Application.dataPath + "/../" + "Mods/Recipes";
             if (!Directory.Exists(path))
             {
                 LoggerInstance.Msg($"Directory {path} for mod recipes doesn't exist!");
@@ -742,7 +742,18 @@ namespace TestMod
                 LoggerInstance.Msg($"RecipeManager not Found!");
                 return;
             }
-            foreach (string text in Directory.GetFiles(path, "*.xml"))
+            string testModPath = Path.Combine(path, "TestMod");
+            System.Collections.Generic.IEnumerable<string> files;
+            if (Directory.Exists(testModPath))
+            {
+                files = Directory.GetFiles(testModPath, "*.xml", SearchOption.AllDirectories);
+            }
+            else
+            {
+                // Fallback: scan standard category subfolders (Craft Table, Furnace, Cauldron, etc.)
+                files = Directory.GetFiles(path, "*.xml", SearchOption.AllDirectories);
+            }
+            foreach (string text in files)
             {
                 try
                 {
