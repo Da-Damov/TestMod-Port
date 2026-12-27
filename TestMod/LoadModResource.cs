@@ -182,10 +182,10 @@ namespace TestMod
                 case "CustomBow":
                     meshName = "Elven Long Bow";
                     textureName = "Elven Long Bow Diffuse";
-                    // Approximation of original hierarchy: root scale 0.02 * bow_e rot(-90,-90,90?) * armature scale 100
-                    localPos = new Vector3(0.01f, 0f, -0.03f);
-                    localEuler = new Vector3(0f, 180f, 0f);
-                    localScale = Vector3.one * 0.025f;
+                    // Approximation - needs in-game tuning
+                    localPos = Vector3.zero;
+                    localEuler = new Vector3(-90f, 0f, 0f);
+                    localScale = Vector3.one * 1.0f;
                     break;
                 default:
                     return null;
