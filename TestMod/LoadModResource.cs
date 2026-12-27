@@ -455,7 +455,7 @@ namespace TestMod
             child.transform.localPosition = pos;
             child.transform.localRotation = rot;
             child.transform.localScale = scl;
-            SetLayerRecursively(child, parent.layer);
+            if (parent.layer != 0) SetLayerRecursively(child, parent.layer);
             child.SetActive(true);
             SpawnedModels[resourceName] = child;
             if (!DefaultPos.ContainsKey(resourceName))
@@ -569,7 +569,9 @@ namespace TestMod
                     t.localPosition = model.transform.localPosition;
                     t.localRotation = model.transform.localRotation;
                     t.localScale = model.transform.localScale;
-                    SetLayerRecursively(targetMr.gameObject, handTool.layer);
+                    int layer = handTool.layer;
+                    if (layer == 0 && handTool.transform.parent != null) layer = handTool.transform.parent.gameObject.layer;
+                    if (layer != 0) SetLayerRecursively(targetMr.gameObject, layer);
 
                     SpawnedModels[resourceName] = targetMr.gameObject;
                     if (!DefaultPos.ContainsKey(resourceName))
@@ -591,7 +593,9 @@ namespace TestMod
                     t.localPosition = model.transform.localPosition;
                     t.localRotation = model.transform.localRotation;
                     t.localScale = model.transform.localScale;
-                    SetLayerRecursively(targetSr.gameObject, handTool.layer);
+                    int layer2 = handTool.layer;
+                    if (layer2 == 0 && handTool.transform.parent != null) layer2 = handTool.transform.parent.gameObject.layer;
+                    if (layer2 != 0) SetLayerRecursively(targetSr.gameObject, layer2);
 
                     SpawnedModels[resourceName] = targetSr.gameObject;
                     if (!DefaultPos.ContainsKey(resourceName))
@@ -672,7 +676,9 @@ namespace TestMod
                 inst.transform.localPosition = pos;
                 inst.transform.localRotation = rot;
                 inst.transform.localScale = scl;
-                SetLayerRecursively(inst, handTool.layer);
+                int layer = handTool.layer;
+                if (layer == 0 && handTool.transform.parent != null) layer = handTool.transform.parent.gameObject.layer;
+                if (layer != 0) SetLayerRecursively(inst, layer);
                 inst.SetActive(true);
                 SpawnedModels[resourceName] = inst;
                 if (!DefaultPos.ContainsKey(resourceName))

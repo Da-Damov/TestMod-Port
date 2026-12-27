@@ -441,7 +441,7 @@ namespace TestMod
             var harmony = new HarmonyLib.Harmony("com.testmod.translationpatch");
             harmony.PatchAll();
             Debug.Log("MyMod: Harmony patches applied!");
-            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v11 (sword-anim+tunerspeed+bow-cooldown+layerfix)");
+            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v12 (rod-layer-fix)");
             LoggerInstance.Msg(Path.Combine(Application.persistentDataPath, "recipe"));
         }
 
