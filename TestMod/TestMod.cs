@@ -421,6 +421,7 @@ namespace TestMod
             if (!freeCam) return;
             var cam = Camera.main;
             if (cam == null) return;
+            try { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; } catch { }
             float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 20f : 6f;
             Vector3 move = Vector3.zero;
             // WASD + arrows for camera movement (as requested)
@@ -639,15 +640,15 @@ namespace TestMod
             }
 
             susSword.effects = new List<InvEffect>();
-            susSword.effects.Add(
-                new InvEffect()
-                {
-                    id = InvEffect.Identifier.NormalDamage,
-                    modifier = InvEffect.Modifier.Percent,
-                    amount = 0.35f,
-                    duration = 0
-                }
-            );
+            susSword.effects.Add(new InvEffect() { id = InvEffect.Identifier.NormalDamage, modifier = InvEffect.Modifier.Percent, amount = 0.75f, duration = 0 });
+            susSword.effects.Add(new InvEffect() { id = InvEffect.Identifier.EarthMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 0 });
+            susSword.effects.Add(new InvEffect() { id = InvEffect.Identifier.FireMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 5 });
+            susSword.effects.Add(new InvEffect() { id = InvEffect.Identifier.LightningMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 5 });
+            susSword.effects.Add(new InvEffect() { id = InvEffect.Identifier.IceMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 0 });
+            susSword.effects.Add(new InvEffect() { id = InvEffect.Identifier.Magic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 0 });
+            susSword.effects.Add(new InvEffect() { id = InvEffect.Identifier.DarkMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 0 });
+            susSword.effects.Add(new InvEffect() { id = InvEffect.Identifier.HealingMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 0 });
+            susSword.effects.Add(new InvEffect() { id = InvEffect.Identifier.HealingMagic, modifier = InvEffect.Modifier.Added, amount = 20, duration = 20 });
 
             susSword.price = 1500;
 
@@ -830,6 +831,20 @@ namespace TestMod
 
             GameObject newLoot = LootParentHack.Make(originalBow.loot, "CustomBow");
 
+            var bowEffects = new List<InvEffect>();
+            if (originalBow.effects != null)
+            {
+                foreach (var e in originalBow.effects) bowEffects.Add(e);
+            }
+            bowEffects.Add(new InvEffect() { id = InvEffect.Identifier.EarthMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 0 });
+            bowEffects.Add(new InvEffect() { id = InvEffect.Identifier.FireMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 5 });
+            bowEffects.Add(new InvEffect() { id = InvEffect.Identifier.LightningMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 5 });
+            bowEffects.Add(new InvEffect() { id = InvEffect.Identifier.IceMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 0 });
+            bowEffects.Add(new InvEffect() { id = InvEffect.Identifier.Magic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 0 });
+            bowEffects.Add(new InvEffect() { id = InvEffect.Identifier.DarkMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 0 });
+            bowEffects.Add(new InvEffect() { id = InvEffect.Identifier.HealingMagic, modifier = InvEffect.Modifier.Added, amount = 5, duration = 0 });
+            bowEffects.Add(new InvEffect() { id = InvEffect.Identifier.HealingMagic, modifier = InvEffect.Modifier.Added, amount = 20, duration = 20 });
+
             InvBaseItem customBow = new InvBaseItem()
             {
                 id16 = modId16++,
@@ -837,7 +852,7 @@ namespace TestMod
                 category = originalBow.category,
                 color = originalBow.color,
                 durability = 250,
-                effects = originalBow.effects,
+                effects = bowEffects,
                 extraOptions = originalBow.extraOptions,
                 iconAtlas = LoadModResource.IconAtlas,
                 iconName = "CustomBow",
