@@ -467,55 +467,53 @@ namespace TestMod
                 var srcMr = model.GetComponent<MeshRenderer>();
                 if (srcMf == null || srcMr == null) { AttachVisual(handTool, resourceName, extraHideRoot); return; }
 
-                MeshRenderer targetMr = null;
-                var all = handTool.GetComponentsInChildren<MeshRenderer>(true);
-                foreach (var r in all)
-                {
-                    if (r == null) continue;
-                    if (targetMr == null) targetMr = r;
-                    else r.enabled = false; // hide duplicates/extra vanilla parts
-                }
-
-                // also hide skinned renderers (we replace with static mesh)
-                foreach (var r in handTool.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                {
-                    if (r == null) continue;
-                    r.enabled = false;
-                }
-
-                // hide renderers on extra root (but don't disable the target we chose)
+                // Collect candidate targets from handTool first, then extraHideRoot.
+                var candidates = new System.Collections.Generic.List<MeshRenderer>();
+                foreach (var r in handTool.GetComponentsInChildren<MeshRenderer>(true))
+                    if (r != null) candidates.Add(r);
                 if (extraHideRoot != null && extraHideRoot != handTool)
                 {
                     foreach (var r in extraHideRoot.GetComponentsInChildren<MeshRenderer>(true))
-                    {
-                        if (r == null || r == targetMr) continue;
-                        r.enabled = false;
-                    }
-                    foreach (var r in extraHideRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true))
-                    {
-                        if (r == null) continue;
-                        r.enabled = false;
-                    }
+                        if (r != null && !candidates.Contains(r)) candidates.Add(r);
                 }
+
+                MeshRenderer targetMr = candidates.Count > 0 ? candidates[0] : null;
+
+                // Hide all mesh/skinned renderers in both roots except target.
+                void HideAll(GameObject root)
+                {
+                    if (root == null) return;
+                    foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+                        if (r != null && r != targetMr) r.enabled = false;
+                    foreach (var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                        if (r != null) r.enabled = false;
+                }
+                HideAll(handTool);
+                if (extraHideRoot != null) HideAll(extraHideRoot);
 
                 // hide parent renderers too (some visuals live above handTool)
                 try
                 {
                     var p = handTool.transform != null ? handTool.transform.parent : null;
                     int up = 0;
-                    while (p != null && up < 3)
+                    while (p != null && up < 4)
                     {
                         var pr = p.GetComponent<MeshRenderer>();
                         if (pr != null && pr != targetMr) pr.enabled = false;
                         var psr = p.GetComponent<SkinnedMeshRenderer>();
                         if (psr != null) psr.enabled = false;
-                        p = p.parent;
-                        up++;
+                        p = p.parent; up++;
                     }
                 }
                 catch { }
 
-                if (targetMr == null) { AttachVisual(handTool, resourceName, extraHideRoot); return; }
+                if (targetMr == null)
+                {
+                    // No existing MeshRenderer to replace - fall back to attach (non-destructive visual)
+                    MelonLoader.MelonLogger.Warning("[TestMod] ReplaceVisual: no MeshRenderer target for " + resourceName + ", falling back");
+                    AttachVisual(handTool, resourceName, extraHideRoot);
+                    return;
+                }
 
                 var targetMf = targetMr.GetComponent<MeshFilter>();
                 if (targetMf == null) targetMf = targetMr.gameObject.AddComponent<MeshFilter>();
@@ -537,7 +535,7 @@ namespace TestMod
                     DefaultRot[resourceName] = t.localEulerAngles;
                     DefaultScale[resourceName] = t.localScale;
                 }
-                MelonLoader.MelonLogger.Msg("[TestMod] ReplaceVisual applied " + resourceName + " on " + targetMr.transform.name);
+                MelonLoader.MelonLogger.Msg("[TestMod] ReplaceVisual applied " + resourceName + " on " + t.name + " (candidates=" + candidates.Count + ")");
             }
             catch (Exception ex)
             {

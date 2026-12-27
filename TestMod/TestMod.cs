@@ -416,6 +416,7 @@ namespace TestMod
             var harmony = new HarmonyLib.Harmony("com.testmod.translationpatch");
             harmony.PatchAll();
             Debug.Log("MyMod: Harmony patches applied!");
+            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 freecam+replacevisual v3");
             LoggerInstance.Msg(Path.Combine(Application.persistentDataPath, "recipe"));
         }
 
@@ -714,9 +715,28 @@ namespace TestMod
                     tool.transform.localScale = orig.transform.localScale;
                     tool.name = "SusSword";
                     var sa = tool.GetComponent<SwordAttack>();
-                    if (sa != null && sa.handTool != null)
+                    if (sa != null)
                     {
-                        LoadModResource.ReplaceVisual(sa.handTool, "SusSword", tool);
+                        var hand = sa.handTool;
+                        if (hand == null)
+                        {
+                            // fallback: try to find a child named like sword/hand
+                            var t = tool.transform.Find("Sword");
+                            if (t != null) hand = t.gameObject;
+                        }
+                        if (hand != null)
+                        {
+                            LoadModResource.ReplaceVisual(hand, "SusSword", tool);
+                            LoggerInstance.Msg("SusSword ReplaceVisual called");
+                        }
+                        else
+                        {
+                            LoggerInstance.Warning("SusSword: handTool not found");
+                        }
+                    }
+                    else
+                    {
+                        LoggerInstance.Warning("SusSword: SwordAttack not found");
                     }
                     susSword.attachment = tool;
                 }
@@ -903,9 +923,29 @@ namespace TestMod
                     // Keep all references vanilla for shooting reliability.
                     // Attach visual non-destructively to the gun tool (no reference replacement).
                     var gunEnabler = bowComponent.gameObject.GetComponent<GunEnabler>();
-                    if (gunEnabler != null && gunEnabler.gunTool != null)
+                    if (gunEnabler != null)
                     {
-                        LoadModResource.ReplaceVisual(gunEnabler.gunTool, "CustomBow", bowComponent.gameObject);
+                        var gunTool = gunEnabler.gunTool;
+                        if (gunTool == null)
+                        {
+                            // fallback: search common names
+                            var t = bowComponent.transform.Find("Bow");
+                            if (t == null) t = bowComponent.transform.Find("ElvenLongBow");
+                            if (t != null) gunTool = t.gameObject;
+                        }
+                        if (gunTool != null)
+                        {
+                            LoadModResource.ReplaceVisual(gunTool, "CustomBow", bowComponent.gameObject);
+                            LoggerInstance.Msg("CustomBow ReplaceVisual called");
+                        }
+                        else
+                        {
+                            LoggerInstance.Warning("CustomBow: gunTool not found");
+                        }
+                    }
+                    else
+                    {
+                        LoggerInstance.Warning("CustomBow: GunEnabler not found");
                     }
                     attachment = bowComponent.gameObject;
                 }
