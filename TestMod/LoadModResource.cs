@@ -450,28 +450,48 @@ namespace TestMod
         {
             GameObject model = LoadResource<GameObject>(resourceName);
             if (model == null || handTool == null) return;
+
+            // Collect original renderers so we can place our model at the same spot.
+            var targets = new System.Collections.Generic.List<Transform>();
             try
             {
-                // Hide original renderers (but keep components/logic)
                 foreach (var r in handTool.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (r == null) continue;
+                    targets.Add(r.transform);
                     r.enabled = false;
+                }
                 foreach (var r in handTool.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (r == null) continue;
+                    targets.Add(r.transform);
                     r.enabled = false;
+                }
             }
             catch (Exception ex)
             {
                 MelonLoader.MelonLogger.Warning("[TestMod] AttachVisual hide renderers failed: " + ex.Message);
             }
 
-            // Attach a fresh instance so we don't move the cached template
+            // Prefer attaching next to the first original renderer's transform (most accurate placement).
+            Transform parent = handTool.transform;
+            Vector3 pos = model.transform.localPosition;
+            Quaternion rot = model.transform.localRotation;
+            Vector3 scl = model.transform.localScale;
+            if (targets.Count > 0 && targets[0] != null)
+            {
+                parent = targets[0].parent != null ? targets[0].parent : targets[0];
+                // if we attached to renderer's own transform parent, keep model local defaults
+            }
+
             try
             {
                 var inst = UnityEngine.Object.Instantiate(model);
                 inst.name = resourceName;
-                inst.transform.SetParent(handTool.transform, false);
-                inst.transform.localPosition = model.transform.localPosition;
-                inst.transform.localRotation = model.transform.localRotation;
-                inst.transform.localScale = model.transform.localScale;
+                inst.transform.SetParent(parent, false);
+                inst.transform.localPosition = pos;
+                inst.transform.localRotation = rot;
+                inst.transform.localScale = scl;
                 inst.SetActive(true);
             }
             catch (Exception ex)
