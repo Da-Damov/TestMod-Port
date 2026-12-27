@@ -1,82 +1,121 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using Il2Cpp;
 using Il2CppInterop.Runtime;
-using Il2CppInterop.Runtime.InteropTypes;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
-using UnityEngine.Bindings;
 
 namespace TestMod
 {
     public static class LoadModResource
     {
-        private static string bundleName = "Mods/testmodresources";
-        private static Dictionary<string, UnityEngine.Object> resources = new Dictionary<string, UnityEngine.Object>();
-        private static AssetBundle assetBundle;
-        private static bool isBundleLoaded = false;
+        private static readonly Dictionary<string, UnityEngine.Object> resources = new Dictionary<string, UnityEngine.Object>();
 
         public static void AddResource<T>(T resource, string name) where T : UnityEngine.Object
         {
             if (!resources.ContainsKey(name))
-            {
                 resources.Add(name, resource);
-            }
         }
 
         public static T LoadResource<T>(string name) where T : UnityEngine.Object
         {
             if (!resources.ContainsKey(name))
             {
-                EnsureBundleLoaded();
-                Debug.Log($"Load res {name}");
-                var loaded = LoadAssetCompat(assetBundle, name, Il2CppType.Of<T>());
-
-                if (loaded == null && typeof(T) == typeof(Texture2D))
+                UnityEngine.Object loaded = null;
+                try
                 {
-                    loaded = LoadTextureFromDisk(name);
+                    if (typeof(T) == typeof(Texture2D))
+                        loaded = LoadTextureFromDisk(name);
+                    else if (typeof(T) == typeof(AudioClip))
+                        loaded = LoadAudioFromDisk(name);
+                    else if (typeof(T) == typeof(GameObject))
+                        loaded = BuildRuntimeModel(name);
                 }
-                if (loaded == null && typeof(T) == typeof(AudioClip))
+                catch (Exception ex)
                 {
-                    loaded = LoadAudioFromDisk(name);
+                    MelonLoader.MelonLogger.Warning("[TestMod] LoadResource failed for '" + name + "': " + ex.Message);
+                }
+
+                // Generic disk texture fallback for any request (some callers may ask as Object)
+                if (loaded == null)
+                {
+                    // no bundle loading: old bundle contains Unity-5 shaders that break Unity 6 lighting
                 }
 
                 resources[name] = loaded;
             }
-            Debug.Log("Loaded res: " + (resources[name] != null ? resources[name].name : "null"));
             return resources[name] != null ? resources[name].TryCast<T>() : null;
+        }
+
+        private static string ModsDir()
+        {
+            return Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Mods"));
+        }
+
+        private static string FindFile(params string[] candidates)
+        {
+            for (int i = 0; i < candidates.Length; i++)
+                if (File.Exists(candidates[i])) return candidates[i];
+            return null;
+        }
+
+        private static UnityEngine.Object LoadTextureFromDisk(string name)
+        {
+            try
+            {
+                string baseDir = ModsDir();
+                string found = FindFile(
+                    Path.Combine(baseDir, name + ".png"),
+                    Path.Combine(baseDir, "Textures", name + ".png"),
+                    Path.Combine(baseDir, "Extracted", name + ".png"),
+                    Path.Combine(baseDir, name + ".jpg"),
+                    Path.Combine(baseDir, "Textures", name + ".jpg")
+                );
+                if (found == null) return null;
+
+                byte[] data = File.ReadAllBytes(found);
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                bool ok = false;
+                try { ok = UnityEngine.ImageConversion.LoadImage(tex, new Il2CppStructArray<byte>(data), false); }
+                catch (Exception ex) { MelonLoader.MelonLogger.Warning("[TestMod] ImageConversion.LoadImage failed: " + ex.Message); }
+                if (!ok)
+                {
+                    try { ok = UnityEngine.ImageConversion.LoadImage(tex, data, false); } catch (Exception) { }
+                }
+                if (!ok)
+                {
+                    MelonLoader.MelonLogger.Warning("[TestMod] Failed to decode texture: " + found);
+                    UnityEngine.Object.Destroy(tex);
+                    return null;
+                }
+                tex.name = name;
+                tex.filterMode = FilterMode.Bilinear;
+                tex.wrapMode = TextureWrapMode.Repeat;
+                MelonLoader.MelonLogger.Msg("[TestMod] Loaded texture from disk: " + found + " (" + tex.width + "x" + tex.height + ")");
+                return tex;
+            }
+            catch (Exception ex)
+            {
+                MelonLoader.MelonLogger.Warning("[TestMod] LoadTextureFromDisk failed for '" + name + "': " + ex.Message);
+                return null;
+            }
         }
 
         private static UnityEngine.Object LoadAudioFromDisk(string name)
         {
             try
             {
-                string baseDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Mods"));
-                string[] candidates = new string[]
-                {
+                string baseDir = ModsDir();
+                string found = FindFile(
                     Path.Combine(baseDir, name + ".wav"),
-                    Path.Combine(baseDir, "Extracted", name + ".wav"),
-                    Path.Combine(baseDir, name + ".ogg"),
-                    Path.Combine(baseDir, "Extracted", name + ".ogg"),
-                };
-                string found = null;
-                for (int i = 0; i < candidates.Length; i++)
-                {
-                    if (File.Exists(candidates[i])) { found = candidates[i]; break; }
-                }
+                    Path.Combine(baseDir, "Extracted", name + ".wav")
+                );
                 if (found == null) return null;
-
-                byte[] file = File.ReadAllBytes(found);
-                if (found.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
-                {
-                    return LoadWav(name, file, found);
-                }
-
-                MelonLoader.MelonLogger.Warning("[TestMod] Audio disk fallback only supports wav for now: " + found);
-                return null;
+                return LoadWav(name, File.ReadAllBytes(found), found);
             }
-            catch (System.Exception ex)
+            catch (Exception ex)
             {
                 MelonLoader.MelonLogger.Warning("[TestMod] LoadAudioFromDisk failed for '" + name + "': " + ex.Message);
                 return null;
@@ -85,307 +124,250 @@ namespace TestMod
 
         private static UnityEngine.Object LoadWav(string name, byte[] wav, string path)
         {
-            // Minimal PCM WAV parser
             if (wav.Length < 44) return null;
             int channels = BitConverter.ToInt16(wav, 22);
             int sampleRate = BitConverter.ToInt32(wav, 24);
             int bitsPerSample = BitConverter.ToInt16(wav, 34);
-            // find "data" chunk
             int pos = 12;
             int dataPos = -1; int dataSize = 0;
             while (pos + 8 <= wav.Length)
             {
                 int chunkId = BitConverter.ToInt32(wav, pos);
                 int chunkSize = BitConverter.ToInt32(wav, pos + 4);
-                // "data" = 0x61746164
-                if (chunkId == 0x61746164)
-                {
-                    dataPos = pos + 8;
-                    dataSize = chunkSize;
-                    break;
-                }
+                if (chunkId == 0x61746164) { dataPos = pos + 8; dataSize = chunkSize; break; }
                 pos += 8 + chunkSize + (chunkSize % 2);
             }
             if (dataPos < 0 || dataPos + dataSize > wav.Length) return null;
             if (bitsPerSample != 16) { MelonLoader.MelonLogger.Warning("[TestMod] WAV not 16-bit: " + path); return null; }
-            int sampleCount = dataSize / 2; // 16-bit samples
+            int sampleCount = dataSize / 2;
             int frameCount = sampleCount / channels;
             var data = new Il2CppStructArray<float>(sampleCount);
             for (int i = 0; i < sampleCount; i++)
-            {
-                short s = BitConverter.ToInt16(wav, dataPos + i * 2);
-                data[i] = s / 32768f;
-            }
+                data[i] = BitConverter.ToInt16(wav, dataPos + i * 2) / 32768f;
             var clip = AudioClip.Create(name, frameCount, channels, sampleRate, false);
             clip.SetData(data, 0);
-            MelonLoader.MelonLogger.Msg("[TestMod] Loaded audio from disk: " + path + " (" + channels + "ch " + sampleRate + "Hz " + frameCount + " frames)");
+            MelonLoader.MelonLogger.Msg("[TestMod] Loaded audio from disk: " + path);
             return clip;
         }
 
-        private static void EnsureBundleLoaded()
+        // ---------- Runtime model building (replaces broken old-Unity bundle loading) ----------
+
+        private static UnityEngine.Object BuildRuntimeModel(string name)
         {
-            if (isBundleLoaded) return;
-            string bundlePath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", bundleName));
-            MelonLoader.MelonLogger.Msg($"[TestMod] Loading AssetBundle at: {bundlePath} (exists={File.Exists(bundlePath)})");
-            try
+            // RainbowParticles: skip (fallback exists). Building particle systems is not practical.
+            if (name == "RainbowParticles") return null;
+
+            string meshName;
+            string textureName;
+            Vector3 localPos;
+            Vector3 localEuler;
+            Vector3 localScale;
+
+            switch (name)
             {
-                // Prefer LoadFromFile (more reliable on il2cpp/Unity 6).
-                assetBundle = AssetBundle.LoadFromFile(bundlePath);
-                MelonLoader.MelonLogger.Msg("[TestMod] AssetBundle.LoadFromFile => " + (assetBundle != null ? "OK" : "null"));
-            }
-            catch (System.Exception ex)
-            {
-                MelonLoader.MelonLogger.Warning("[TestMod] LoadFromFile failed: " + ex.Message);
+                case "RainbowRod":
+                    meshName = "Cube_1";
+                    textureName = "RainbowStarRod";
+                    localPos = Vector3.zero;
+                    localEuler = new Vector3(-90f, 0f, 0f);
+                    localScale = Vector3.one * 0.6f;
+                    break;
+                case "SusSword":
+                    meshName = "Cube"; // fallback visual; simple textured shape
+                    textureName = "SusSword";
+                    localPos = Vector3.zero;
+                    localEuler = new Vector3(-90f, 0f, 0f);
+                    localScale = Vector3.one * 0.5f;
+                    break;
+                case "CustomBow":
+                    meshName = "Elven Long Bow";
+                    textureName = "Elven Long Bow Diffuse";
+                    localPos = Vector3.zero;
+                    localEuler = Vector3.zero;
+                    localScale = Vector3.one;
+                    break;
+                default:
+                    return null;
             }
 
-            if (assetBundle == null)
+            Mesh mesh = LoadMeshFromJson(meshName);
+            if (mesh == null)
             {
-                try
-                {
-                    byte[] bundleData = System.IO.File.ReadAllBytes(bundlePath);
-                    assetBundle = AssetBundle.LoadFromMemory(new Il2CppStructArray<byte>(bundleData));
-                    MelonLoader.MelonLogger.Msg("[TestMod] AssetBundle.LoadFromMemory => " + (assetBundle != null ? "OK" : "null"));
-                }
-                catch (System.Exception ex)
-                {
-                    MelonLoader.MelonLogger.Warning("[TestMod] LoadFromMemory failed: " + ex.Message);
-                }
+                MelonLoader.MelonLogger.Warning("[TestMod] No mesh for model '" + name + "' (mesh " + meshName + ")");
+                return null;
             }
 
-            // Diagnostics: list asset names if possible.
-            try
+            Texture2D tex = LoadResource<Texture2D>(textureName);
+            Shader shader = FindShader("Standard") ?? FindShader("Legacy Shaders/Diffuse") ?? FindShader("Unlit/Texture");
+            if (shader == null)
             {
-                if (assetBundle != null)
-                {
-                    var names = assetBundle.GetAllAssetNames();
-                    if (names != null)
-                    {
-                        MelonLoader.MelonLogger.Msg("[TestMod] Bundle asset names count=" + names.Length);
-                        for (int i = 0; i < names.Length; i++)
-                            MelonLoader.MelonLogger.Msg("[TestMod]   asset[" + i + "]=" + names[i]);
-                    }
-                }
-            }
-            catch (System.Exception ex)
-            {
-                MelonLoader.MelonLogger.Warning("[TestMod] GetAllAssetNames failed: " + ex.Message);
+                MelonLoader.MelonLogger.Warning("[TestMod] No shader found for model '" + name + "'");
+                return null;
             }
 
-            isBundleLoaded = true;
+            var go = new GameObject(name);
+            go.SetActive(false);
+            var mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            var mat = new Material(shader);
+            if (tex != null) mat.mainTexture = tex;
+            mr.sharedMaterial = mat;
+
+            go.transform.localPosition = localPos;
+            go.transform.localEulerAngles = localEuler;
+            go.transform.localScale = localScale;
+
+            MelonLoader.MelonLogger.Msg("[TestMod] Built runtime model '" + name + "' (mesh=" + meshName + ", tex=" + textureName + ")");
+            return go;
         }
 
-        private static UnityEngine.Object LoadTextureFromDisk(string name)
+        private static Shader FindShader(string name)
         {
             try
             {
-                string baseDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Mods"));
-                string[] candidates = new string[]
-                {
-                    Path.Combine(baseDir, name + ".png"),
-                    Path.Combine(baseDir, "Textures", name + ".png"),
-                    Path.Combine(baseDir, name + ".jpg"),
-                    Path.Combine(baseDir, "Textures", name + ".jpg"),
-                };
-                string found = null;
-                for (int i = 0; i < candidates.Length; i++)
-                {
-                    if (File.Exists(candidates[i])) { found = candidates[i]; break; }
-                }
-                if (found == null) return null;
-
-                byte[] data = File.ReadAllBytes(found);
-                // Create texture and load image bytes. IL2CPP Unity usually exposes ImageConversion.LoadImage.
-                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                bool ok = false;
-                try
-                {
-                    ok = UnityEngine.ImageConversion.LoadImage(tex, new Il2CppStructArray<byte>(data), false);
-                }
-                catch (System.Exception ex)
-                {
-                    MelonLoader.MelonLogger.Warning("[TestMod] ImageConversion.LoadImage(data[]) failed: " + ex.Message);
-                }
-                if (!ok)
-                {
-                    try
-                    {
-                        // Some interop versions expose byte[] differently
-                        ok = UnityEngine.ImageConversion.LoadImage(tex, data, false);
-                    }
-                    catch (System.Exception) { }
-                }
-                if (!ok)
-                {
-                    // Try the instance method if present on this Unity version.
-                    try
-                    {
-                        var mi = typeof(Texture2D).GetMethod("LoadImage", new System.Type[] { typeof(Il2CppStructArray<byte>) });
-                        if (mi != null)
-                        {
-                            object r = mi.Invoke(tex, new object[] { new Il2CppStructArray<byte>(data) });
-                            ok = r is bool b && b;
-                        }
-                    }
-                    catch (System.Exception ex)
-                    {
-                        MelonLoader.MelonLogger.Warning("[TestMod] Texture2D.LoadImage reflection failed: " + ex.Message);
-                    }
-                }
-                if (!ok)
-                {
-                    MelonLoader.MelonLogger.Warning("[TestMod] Failed to decode texture from disk: " + found);
-                    return null;
-                }
-                tex.name = name;
-                tex.filterMode = FilterMode.Point;
-                tex.wrapMode = TextureWrapMode.Clamp;
-                MelonLoader.MelonLogger.Msg("[TestMod] Loaded texture from disk: " + found + " (" + tex.width + "x" + tex.height + ")");
-                return tex;
+                var s = Shader.Find(name);
+                return s;
             }
-            catch (System.Exception ex)
+            catch (Exception)
             {
-                MelonLoader.MelonLogger.Warning("[TestMod] LoadTextureFromDisk failed for '" + name + "': " + ex.Message);
                 return null;
             }
         }
 
-
-        private static UnityEngine.Object LoadAssetCompat(AssetBundle bundle, string name, Il2CppSystem.Type type)
+        private static Mesh LoadMeshFromJson(string meshName)
         {
             try
             {
-                if (bundle == null)
+                string baseDir = ModsDir();
+                string found = FindFile(
+                    Path.Combine(baseDir, "Meshes", meshName + ".json"),
+                    Path.Combine(baseDir, meshName + ".json")
+                );
+                if (found == null)
                 {
-                    MelonLoader.MelonLogger.Warning($"[TestMod] LoadAssetCompat: bundle is null, cannot load '{name}'");
+                    MelonLoader.MelonLogger.Warning("[TestMod] Mesh json not found: " + meshName);
                     return null;
                 }
-                if (name == null)
+                string json = File.ReadAllText(found);
+                float[] v = ParseFloatArray(json, "v");
+                float[] n = ParseFloatArray(json, "n");
+                float[] uv = ParseFloatArray(json, "uv");
+                int[] t = ParseIntArray(json, "t");
+                if (v == null || t == null || v.Length < 9 || t.Length < 3) return null;
+
+                int vcount = v.Length / 3;
+                var vertices = new Il2CppStructArray<Vector3>(vcount);
+                for (int i = 0; i < vcount; i++)
+                    vertices[i] = new Vector3(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]);
+
+                Vector3[] normsManaged = null;
+                var normals = new Il2CppStructArray<Vector3>(vcount);
+                bool hasN = n != null && n.Length == vcount * 3;
+                if (hasN)
                 {
-                    MelonLoader.MelonLogger.Warning("[TestMod] LoadAssetCompat: name is null");
-                    return null;
+                    for (int i = 0; i < vcount; i++)
+                        normals[i] = new Vector3(n[i * 3], n[i * 3 + 1], n[i * 3 + 2]);
                 }
 
-                // Strategy 1: typed LoadAllAssets(type) - avoids parameterless ReadOnlySpan issue on some interop versions.
-                try
+                var uvs = new Il2CppStructArray<Vector2>(vcount);
+                bool hasUv = uv != null && uv.Length == vcount * 2;
+                if (hasUv)
                 {
-                    var all = bundle.LoadAllAssets(type);
-                    if (all != null)
-                    {
-                        for (int i = 0; i < all.Length; i++)
-                        {
-                            var a = all[i];
-                            if (a == null) continue;
-                            if (string.Equals(a.name, name, StringComparison.Ordinal))
-                                return a;
-                        }
-                    }
-                }
-                catch (System.Exception ex)
-                {
-                    MelonLoader.MelonLogger.Warning($"[TestMod] LoadAllAssets(type) failed for '{name}': {ex.Message}");
+                    for (int i = 0; i < vcount; i++)
+                        uvs[i] = new Vector2(uv[i * 2], uv[i * 2 + 1]);
                 }
 
-                // Strategy 2: parameterless LoadAllAssets() (may throw ReadOnlySpan issue on this runtime).
-                try
-                {
-                    var all = bundle.LoadAllAssets();
-                    if (all != null)
-                    {
-                        for (int i = 0; i < all.Length; i++)
-                        {
-                            var a = all[i];
-                            if (a == null) continue;
-                            if (string.Equals(a.name, name, StringComparison.Ordinal))
-                                return a;
-                        }
-                    }
-                }
-                catch (System.Exception ex)
-                {
-                    MelonLoader.MelonLogger.Warning($"[TestMod] LoadAllAssets() failed for '{name}': {ex.Message}");
-                }
+                var tris = new Il2CppStructArray<int>(t.Length);
+                for (int i = 0; i < t.Length; i++) tris[i] = t[i];
 
-                // Strategy 3: direct name-based LoadAsset(name, type).
-                try
-                {
-                    var a = bundle.LoadAsset(name, type);
-                    if (a != null) return a;
-                }
-                catch (System.Exception ex)
-                {
-                    MelonLoader.MelonLogger.Warning($"[TestMod] LoadAsset(name,type) failed for '{name}': {ex.Message}");
-                }
-
-                // Strategy 4: direct name-based LoadAsset(name).
-                try
-                {
-                    var a = bundle.LoadAsset(name);
-                    if (a != null) return a;
-                }
-                catch (System.Exception ex)
-                {
-                    MelonLoader.MelonLogger.Warning($"[TestMod] LoadAsset(name) failed for '{name}': {ex.Message}");
-                }
-
-                // Strategy 5: try FindObjectsOfTypeAll for already-loaded assets (last resort).
-                try
-                {
-                    var all = Resources.FindObjectsOfTypeAll<UnityEngine.Object>();
-                    for (int i = 0; i < all.Length; i++)
-                    {
-                        var a = all[i];
-                        if (a == null) continue;
-                        if (string.Equals(a.name, name, StringComparison.Ordinal))
-                            return a;
-                    }
-                }
-                catch (System.Exception ex)
-                {
-                    MelonLoader.MelonLogger.Warning($"[TestMod] FindObjectsOfTypeAll fallback failed for '{name}': {ex.Message}");
-                }
-
-                MelonLoader.MelonLogger.Warning($"[TestMod] Could not load asset '{name}' (all strategies failed)");
-                return null;
+                var mesh = new Mesh();
+                mesh.name = meshName;
+                mesh.vertices = vertices;
+                if (hasN) mesh.normals = normals;
+                if (hasUv) mesh.uv = uvs;
+                mesh.triangles = tris;
+                if (!hasN) mesh.RecalculateNormals();
+                mesh.RecalculateBounds();
+                MelonLoader.MelonLogger.Msg("[TestMod] Loaded mesh: " + meshName + " v=" + vcount + " t=" + (t.Length / 3) + " from " + found);
+                return mesh;
             }
-            catch (System.Exception ex)
+            catch (Exception ex)
             {
-                MelonLoader.MelonLogger.Warning($"[TestMod] LoadAssetCompat failed for '{name}': {ex.Message}");
+                MelonLoader.MelonLogger.Warning("[TestMod] LoadMeshFromJson failed for '" + meshName + "': " + ex.Message);
                 return null;
             }
         }
 
-        /// <summary>
-        /// Instantiates the resource with the given name and parents it under
-        /// the given parent GameObject, preserving the resource's local transform.
-        /// Replaces the old LoadModResource component behaviour.
-        /// </summary>
+        // Minimal JSON array parsers for our own mesh format: {"v":[...],"n":[...],"uv":[...],"t":[...]}
+        private static float[] ParseFloatArray(string json, string key)
+        {
+            string inner = ExtractArray(json, key);
+            if (inner == null) return null;
+            return ParseFloats(inner);
+        }
+        private static int[] ParseIntArray(string json, string key)
+        {
+            string inner = ExtractArray(json, key);
+            if (inner == null) return null;
+            return ParseInts(inner);
+        }
+        private static string ExtractArray(string json, string key)
+        {
+            string needle = "\"" + key + "\"";
+            int i = json.IndexOf(needle, StringComparison.Ordinal);
+            if (i < 0) return null;
+            int colon = json.IndexOf(':', i + needle.Length);
+            if (colon < 0) return null;
+            int start = json.IndexOf('[', colon);
+            if (start < 0) return null;
+            int depth = 0;
+            for (int j = start; j < json.Length; j++)
+            {
+                if (json[j] == '[') depth++;
+                else if (json[j] == ']') { depth--; if (depth == 0) return json.Substring(start + 1, j - start - 1); }
+            }
+            return null;
+        }
+        private static float[] ParseFloats(string s)
+        {
+            var list = new List<float>(1024);
+            int start = -1;
+            for (int i = 0; i <= s.Length; i++)
+            {
+                bool isNum = i < s.Length && (char.IsDigit(s[i]) || s[i] == '-' || s[i] == '+' || s[i] == '.' || s[i] == 'e' || s[i] == 'E');
+                if (isNum) { if (start < 0) start = i; }
+                else if (start >= 0)
+                {
+                    if (float.TryParse(s.Substring(start, i - start), NumberStyles.Float, CultureInfo.InvariantCulture, out float val)) list.Add(val);
+                    start = -1;
+                }
+            }
+            return list.ToArray();
+        }
+        private static int[] ParseInts(string s)
+        {
+            var list = new List<int>(1024);
+            int start = -1;
+            for (int i = 0; i <= s.Length; i++)
+            {
+                bool isNum = i < s.Length && (char.IsDigit(s[i]) || s[i] == '-');
+                if (isNum) { if (start < 0) start = i; }
+                else if (start >= 0)
+                {
+                    if (int.TryParse(s.Substring(start, i - start), NumberStyles.Integer, CultureInfo.InvariantCulture, out int val)) list.Add(val);
+                    start = -1;
+                }
+            }
+            return list.ToArray();
+        }
+
+        // ---------- Attach helpers ----------
+
         public static void Attach(GameObject parent, string resourceName)
         {
             GameObject child = LoadResource<GameObject>(resourceName);
-            if (child == null)
-            {
-                return;
-            }
-            Vector3 pos = child.transform.localPosition;
-            Quaternion rot = child.transform.localRotation;
-            Vector3 scl = child.transform.localScale;
-            child.transform.parent = parent.transform;
-            child.transform.localPosition = pos;
-            child.transform.localRotation = rot;
-            child.transform.localScale = scl;
-        }
-
-        /// <summary>
-        /// Assigns an already instantiated resource as a child of the given
-        /// parent GameObject, preserving the resource's local transform.
-        /// Replaces the old LoadInstantiatedResource component behaviour.
-        /// </summary>
-        public static void AssignChild(GameObject parent, GameObject child)
-        {
-            if (child == null)
-            {
-                return;
-            }
+            if (child == null) return;
             Vector3 pos = child.transform.localPosition;
             Quaternion rot = child.transform.localRotation;
             Vector3 scl = child.transform.localScale;
@@ -396,7 +378,21 @@ namespace TestMod
             child.SetActive(true);
         }
 
-        private static bool isIconAtlasLoaded = false;
+        public static void AssignChild(GameObject parent, GameObject child)
+        {
+            if (child == null) return;
+            Vector3 pos = child.transform.localPosition;
+            Quaternion rot = child.transform.localRotation;
+            Vector3 scl = child.transform.localScale;
+            child.transform.parent = parent.transform;
+            child.transform.localPosition = pos;
+            child.transform.localRotation = rot;
+            child.transform.localScale = scl;
+            child.SetActive(true);
+        }
+
+        // ---------- Icon atlas ----------
+
         private static UIAtlas iconAtlas;
         public static UIAtlas IconAtlas
         {
@@ -405,24 +401,17 @@ namespace TestMod
                 if (iconAtlas == null)
                 {
                     Material originalMat = null;
-                    try
-                    {
-                        originalMat = QuestManager.FindAtlas("Icons").spriteMaterial;
-                    }
-                    catch (System.Exception)
+                    try { originalMat = QuestManager.FindAtlas("Icons").spriteMaterial; }
+                    catch (Exception)
                     {
                         try
                         {
                             foreach (var atlas in Resources.FindObjectsOfTypeAll<UIAtlas>())
                             {
-                                if (atlas != null && atlas.name == "Icons")
-                                {
-                                    originalMat = atlas.spriteMaterial;
-                                    break;
-                                }
+                                if (atlas != null && atlas.name == "Icons") { originalMat = atlas.spriteMaterial; break; }
                             }
                         }
-                        catch (System.Exception) { }
+                        catch (Exception) { }
                     }
                     if (originalMat == null)
                     {
@@ -431,14 +420,9 @@ namespace TestMod
                     }
                     Material newMat = new Material(originalMat);
                     Texture2D tex = LoadResource<Texture2D>("ModIcons");
-                    if (tex != null)
-                    {
-                        newMat.mainTexture = tex;
-                    }
-                    else
-                    {
-                        MelonLoader.MelonLogger.Warning("[TestMod] IconAtlas: ModIcons texture not loaded, using fallback");
-                    }
+                    if (tex != null) newMat.mainTexture = tex;
+                    else MelonLoader.MelonLogger.Warning("[TestMod] IconAtlas: ModIcons texture not loaded, using fallback");
+
                     iconAtlas = new GameObject("IconAtlasHolder").AddComponent<UIAtlas>();
                     iconAtlas.spriteMaterial = newMat;
                     iconAtlas.coordinates = UIAtlas.Coordinates.TexCoords;
