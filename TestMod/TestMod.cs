@@ -263,7 +263,6 @@ namespace TestMod
                     freeCamRot = cam.transform.eulerAngles;
                 }
                 SetFreeCamState(freeCam);
-                MelonLogger.Msg("[Tuner] FreeCam " + (freeCam ? "ON" : "OFF") + " (WASD/IJKL move, Space/Ctrl up-down, arrows rotate, Shift fast)");
             }
             if (!showTuner) return;
 
@@ -424,7 +423,7 @@ namespace TestMod
             var harmony = new HarmonyLib.Harmony("com.testmod.translationpatch");
             harmony.PatchAll();
             Debug.Log("MyMod: Harmony patches applied!");
-            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v6 (global-hide+freecam-noclip+3rdperson-zoom)");
+            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v7 (safe-flymode+3rdperson-orbit+bow-renderer-dump)");
             LoggerInstance.Msg(Path.Combine(Application.persistentDataPath, "recipe"));
         }
 
@@ -436,29 +435,7 @@ namespace TestMod
             {
                 if (enabled)
                 {
-                    disabledForFreeCam.Clear();
-                    disabledCharControllers.Clear();
                     disabledCanvasesForFreeCam.Clear();
-
-                    // Noclip: disable collision detection but keep controllers enabled so movement works.
-                    foreach (var cc in UnityEngine.Object.FindObjectsOfType<CharacterController>())
-                    {
-                        if (cc == null) continue;
-                        try { cc.detectCollisions = false; } catch { }
-                        disabledCharControllers.Add(cc);
-                    }
-                    // Also disable collider components on player roots
-                    foreach (var col in UnityEngine.Object.FindObjectsOfType<Collider>())
-                    {
-                        if (col == null || !col.enabled) continue;
-                        var n = col.gameObject != null ? col.gameObject.name.ToLowerInvariant() : "";
-                        // only player-like colliders
-                        if (n.Contains("player") || n.Contains("local") || col.GetComponent<CharacterController>() != null)
-                        {
-                            col.enabled = false;
-                            // store as behaviour? can't; just keep collider ref via disabledForFreeCam not suitable
-                        }
-                    }
 
                     // Hide UI canvases (like F1)
                     foreach (var c in UnityEngine.Object.FindObjectsOfType<Canvas>())
@@ -469,22 +446,16 @@ namespace TestMod
                         disabledCanvasesForFreeCam.Add(c);
                     }
 
-                    MelonLogger.Msg("[Tuner] FreeCam ON: noclip+fly, UI hidden. Home to disable.");
+                    MelonLogger.Msg("[Tuner] FlyMode ON: UI hidden, Space/Ctrl up-down. Home to disable.");
                 }
                 else
                 {
-                    foreach (var cc in disabledCharControllers)
-                    {
-                        try { if (cc != null) cc.detectCollisions = true; } catch { }
-                    }
                     foreach (var c in disabledCanvasesForFreeCam)
                     {
                         try { if (c != null) c.enabled = true; } catch { }
                     }
-                    disabledForFreeCam.Clear();
-                    disabledCharControllers.Clear();
                     disabledCanvasesForFreeCam.Clear();
-                    MelonLogger.Msg("[Tuner] FreeCam OFF.");
+                    MelonLogger.Msg("[Tuner] FlyMode OFF.");
                 }
             }
             catch (System.Exception ex)
@@ -496,10 +467,8 @@ namespace TestMod
         private void HandleFreeCamKeys()
         {
             if (!freeCam) return;
-            // Keep normal WASD movement from game; only add vertical fly.
-            var target = (disabledCharControllers.Count > 0 && disabledCharControllers[0] != null)
-                ? disabledCharControllers[0].transform
-                : (Camera.main != null ? Camera.main.transform.root : null);
+            // Only vertical lift; keep normal game movement/camera intact.
+            var target = Camera.main != null ? Camera.main.transform.root : null;
             if (target == null) return;
 
             float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 12f : 4f;
@@ -509,6 +478,8 @@ namespace TestMod
             if (up != 0f)
                 target.position += Vector3.up * up * speed * Time.deltaTime;
         }
+
+        private bool dumpedBowRenderers = false;
 
         private void EnforceCustomModelHide()
         {
@@ -526,6 +497,26 @@ namespace TestMod
                     {
                         if (r == null) continue;
                         r.enabled = false;
+                    }
+
+                    if (!dumpedBowRenderers && name == "CustomBow")
+                    {
+                        dumpedBowRenderers = true;
+                        var cam = Camera.main;
+                        var searchRoot = cam != null ? (cam.transform.root != null ? cam.transform.root.gameObject : cam.gameObject) : null;
+                        if (searchRoot != null)
+                        {
+                            int i = 0;
+                            foreach (var r in searchRoot.GetComponentsInChildren<Renderer>(true))
+                            {
+                                if (r == null) continue;
+                                var go = r.gameObject;
+                                string nm = go != null ? go.name : "?";
+                                string p = (go != null && go.transform.parent != null) ? go.transform.parent.name : "?";
+                                MelonLogger.Msg("[TestMod][Dump] renderer " + i + " name=" + nm + " parent=" + p + " enabled=" + r.enabled + " type=" + r.GetType().Name);
+                                i++; if (i > 80) break;
+                            }
+                        }
                     }
 
                     // Global fallback: hide vanilla bow/sword renderers in the whole camera/weapon hierarchy
@@ -572,17 +563,21 @@ namespace TestMod
                 if (Input.GetKeyDown(KeyCode.PageDown)) thirdPersonDistance = Mathf.Min(10f, thirdPersonDistance + 0.5f);
 
                 var cam = Camera.main;
-                if (cam != null && camOrigSaved)
+                if (cam != null)
                 {
-                    // only offset position; keep game's rotation so mouse-look works
-                    cam.transform.localPosition = camOrigLocalPos + new Vector3(0f, 0.4f, -thirdPersonDistance);
+                    var root = cam.transform.root;
+                    if (root != null)
+                    {
+                        // orbit around player root; keep game's camera rotation
+                        cam.transform.position = root.position + Vector3.up * 1.2f - cam.transform.forward * thirdPersonDistance;
+                    }
                 }
                 if (thirdPersonCapsule != null)
                 {
                     var root = cam != null ? cam.transform.root : null;
                     if (root != null)
                     {
-                        thirdPersonCapsule.transform.position = root.position + new Vector3(0f, 1f, 0f);
+                        thirdPersonCapsule.transform.position = root.position + Vector3.up * 1.0f;
                         thirdPersonCapsule.transform.rotation = Quaternion.Euler(0f, root.eulerAngles.y, 0f);
                     }
                 }
