@@ -176,14 +176,14 @@ namespace TestMod
                     meshName = "Cube";
                     textureName = "SusSword";
                     localPos = new Vector3(0f, 0f, 0f);
-                    localEuler = new Vector3(0f, 0f, 180f);
+                    localEuler = new Vector3(0f, 70f, 180f);
                     localScale = new Vector3(2000f, 2000f, 2000f);
                     break;
                 case "CustomBow":
                     meshName = "Elven Long Bow";
                     textureName = "Elven Long Bow Diffuse";
                     localPos = new Vector3(0f, 0f, 0f);
-                    localEuler = new Vector3(0f, 0f, 0f);
+                    localEuler = new Vector3(-90f, 0f, 90f);
                     localScale = Vector3.one * 2.5f;
                     break;
                 default:
