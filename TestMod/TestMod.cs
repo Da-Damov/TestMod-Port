@@ -419,6 +419,8 @@ namespace TestMod
             LoggerInstance.Msg(Path.Combine(Application.persistentDataPath, "recipe"));
         }
 
+        private readonly System.Collections.Generic.List<Canvas> disabledCanvasesForFreeCam = new System.Collections.Generic.List<Canvas>();
+
         private void SetFreeCamState(bool enabled)
         {
             try
@@ -427,6 +429,7 @@ namespace TestMod
                 {
                     disabledForFreeCam.Clear();
                     disabledCharControllers.Clear();
+                    disabledCanvasesForFreeCam.Clear();
 
                     // Disable character controllers to stop body movement.
                     foreach (var cc in UnityEngine.Object.FindObjectsOfType<CharacterController>())
@@ -441,12 +444,25 @@ namespace TestMod
                         var n = mb.GetType().Name.ToLowerInvariant();
                         if (n.Contains("playermovement") || n.Contains("playercontroller") || n.Contains("fpscontroller") ||
                             n.Contains("charactercontrol") || n.Contains("mouselook") || n.Contains("cameralook") ||
-                            n.Contains("lookcontroller") || n.Contains("headbob") || n.Contains("cameracontroller"))
+                            n.Contains("lookcontroller") || n.Contains("headbob") || n.Contains("cameracontroller") ||
+                            n.Contains("inputmanager") || n.Contains("playerinput"))
                         {
                             mb.enabled = false;
                             disabledForFreeCam.Add(mb);
                         }
                     }
+
+                    // Hide UI canvases (like F1) but keep our IMGUI tuner.
+                    foreach (var c in UnityEngine.Object.FindObjectsOfType<Canvas>())
+                    {
+                        if (c == null || !c.enabled) continue;
+                        // don't touch our debug canvas
+                        if (c.gameObject != null && c.gameObject.name == "DebugCanvas") continue;
+                        c.enabled = false;
+                        disabledCanvasesForFreeCam.Add(c);
+                    }
+
+                    try { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; } catch { }
                 }
                 else
                 {
@@ -458,8 +474,14 @@ namespace TestMod
                     {
                         try { if (cc != null) cc.enabled = true; } catch { }
                     }
+                    foreach (var c in disabledCanvasesForFreeCam)
+                    {
+                        try { if (c != null) c.enabled = true; } catch { }
+                    }
                     disabledForFreeCam.Clear();
                     disabledCharControllers.Clear();
+                    disabledCanvasesForFreeCam.Clear();
+                    try { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; } catch { }
                 }
             }
             catch (System.Exception ex)
@@ -473,7 +495,7 @@ namespace TestMod
             if (!freeCam) return;
             var cam = Camera.main;
             if (cam == null) return;
-            try { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; } catch { }
+            try { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; } catch { }
             float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 20f : 6f;
             Vector3 move = Vector3.zero;
             // WASD + arrows for camera movement (as requested)
@@ -517,11 +539,11 @@ namespace TestMod
         public override void OnLateUpdate()
         {
             if (!freeCam) return;
-            try { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; } catch { }
+            try { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; } catch { }
             var cam = Camera.main;
             if (cam == null) return;
             cam.transform.position = freeCamPos;
-            cam.transform.eulerAngles = freeCamRot;
+            cam.transform.rotation = Quaternion.Euler(freeCamRot);
         }
 
         public override void OnUpdate()

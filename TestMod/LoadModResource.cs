@@ -489,7 +489,6 @@ namespace TestMod
                     foreach (var r in extraHideRoot.GetComponentsInChildren<MeshRenderer>(true))
                     {
                         if (r == null || r == targetMr) continue;
-                        // avoid hiding if it's inside handTool (already handled)
                         r.enabled = false;
                     }
                     foreach (var r in extraHideRoot.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -498,6 +497,23 @@ namespace TestMod
                         r.enabled = false;
                     }
                 }
+
+                // hide parent renderers too (some visuals live above handTool)
+                try
+                {
+                    var p = handTool.transform != null ? handTool.transform.parent : null;
+                    int up = 0;
+                    while (p != null && up < 3)
+                    {
+                        var pr = p.GetComponent<MeshRenderer>();
+                        if (pr != null && pr != targetMr) pr.enabled = false;
+                        var psr = p.GetComponent<SkinnedMeshRenderer>();
+                        if (psr != null) psr.enabled = false;
+                        p = p.parent;
+                        up++;
+                    }
+                }
+                catch { }
 
                 if (targetMr == null) { AttachVisual(handTool, resourceName, extraHideRoot); return; }
 
