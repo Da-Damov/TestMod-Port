@@ -567,13 +567,40 @@ namespace TestMod
             InvDatabase invBase = GameObject.Find("ToolsDatabase").GetComponent<InvDatabase>();
             InvBaseItem originalBow = invBase.items[3];
 
-            // Keep vanilla attachment/behavior for reliability. (Custom 3D model from old bundle is not safe to load on Unity 6.)
+            // Clone bow component for custom name/cooldown so CustomBowPatch (extra arrows) can trigger.
+            // Keep all original visual/tool references to avoid breaking shooting.
+            GameObject attachment = originalBow.attachment;
+            try
+            {
+                Bow bow = originalBow.attachment != null ? originalBow.attachment.GetComponent<Bow>() : null;
+                if (bow == null)
+                {
+                    bow = UnityEngine.Object.FindObjectOfType<Bow>();
+                }
+                if (bow != null)
+                {
+                    Bow bowComponent = UnityEngine.Object.Instantiate<Bow>(bow, bow.transform.parent);
+                    bowComponent.transform.localPosition = bow.transform.localPosition;
+                    bowComponent.transform.localRotation = bow.transform.localRotation;
+                    bowComponent.transform.localScale = bow.transform.localScale;
+                    bowComponent.gameObject.name = "CustomBow";
+                    bowComponent.coolDown = 0.7f;
+                    // Keep bowComponent.arrow, gunTool, bowObject, animation, arrowBow, sound as-is (vanilla)
+                    attachment = bowComponent.gameObject;
+                }
+            }
+            catch (System.Exception ex)
+            {
+                LoggerInstance.Warning("CustomBow clone failed, using vanilla attachment: " + ex.Message);
+                attachment = originalBow.attachment;
+            }
+
             GameObject newLoot = LootParentHack.Make(originalBow.loot, "CustomBow");
 
             InvBaseItem customBow = new InvBaseItem()
             {
                 id16 = modId16++,
-                attachment = originalBow.attachment,
+                attachment = attachment,
                 category = originalBow.category,
                 color = originalBow.color,
                 durability = 250,
