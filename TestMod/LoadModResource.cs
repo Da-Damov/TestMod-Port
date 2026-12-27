@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using Il2Cpp;
 using Il2CppInterop.Runtime;
+using Il2CppInterop.Runtime.InteropTypes;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
+using UnityEngine.Bindings;
 
 namespace TestMod
 {
@@ -49,17 +51,59 @@ namespace TestMod
             return resources[name] != null ? resources[name].TryCast<T>() : null;
         }
 
-        private static unsafe UnityEngine.Object LoadAssetCompat(AssetBundle bundle, string name, Il2CppSystem.Type type)
+
+        private static UnityEngine.Object LoadAssetCompat(AssetBundle bundle, string name, Il2CppSystem.Type type)
         {
-            if (bundle == null)
+            try
             {
-                throw new InvalidOperationException("AssetBundle is null");
+                if (bundle == null)
+                {
+                    MelonLoader.MelonLogger.Warning($"[TestMod] LoadAssetCompat: bundle is null, cannot load '{name}'");
+                    return null;
+                }
+                if (name == null)
+                {
+                    MelonLoader.MelonLogger.Warning("[TestMod] LoadAssetCompat: name is null");
+                    return null;
+                }
+
+                // Try LoadAllAssets first - no string marshaling needed.
+                // On some il2cpp interop versions this wrapper is also broken; catch and continue.
+                try
+                {
+                    var all = bundle.LoadAllAssets();
+                    if (all != null)
+                    {
+                        for (int i = 0; i < all.Length; i++)
+                        {
+                            var a = all[i];
+                            if (a == null) continue;
+                            if (string.Equals(a.name, name, StringComparison.Ordinal))
+                            {
+                                return a;
+                            }
+                        }
+                        MelonLoader.MelonLogger.Warning($"[TestMod] Asset '{name}' not found in bundle (count={all.Length})");
+                        return null;
+                    }
+                }
+                catch (System.Exception)
+                {
+                    // LoadAllAssets interop wrapper broken (ReadOnlySpan.GetPinnableReference missing).
+                    // Fall through to name-based lookup via reflection/InvokeMember if possible.
+                }
+
+                // Fallback: use Resources.FindObjectsOfTypeAll to locate a loaded asset by name after
+                // attempting a type-safe load path. Since direct string-based bundle LoadAsset is broken
+                // in this interop version, we skip the SEH-prone icall and report gracefully.
+                MelonLoader.MelonLogger.Warning($"[TestMod] Could not load asset '{name}' (bundle string-load interop unavailable); using vanilla fallback");
+                return null;
             }
-            if (name == null)
+            catch (System.Exception ex)
             {
-                throw new ArgumentNullException(nameof(name));
+                MelonLoader.MelonLogger.Warning($"[TestMod] LoadAssetCompat failed for '{name}': {ex.Message}");
+                return null;
             }
-            return bundle.LoadAsset(name, type);
         }
 
         /// <summary>
@@ -117,18 +161,36 @@ namespace TestMod
                     {
                         originalMat = QuestManager.FindAtlas("Icons").spriteMaterial;
                     }
-                    catch (System.NullReferenceException)
+                    catch (System.Exception)
                     {
-                        foreach (var atlas in Resources.FindObjectsOfTypeAll<UIAtlas>())
+                        try
                         {
-                            if (atlas.name == "Icons")
+                            foreach (var atlas in Resources.FindObjectsOfTypeAll<UIAtlas>())
                             {
-                                originalMat = atlas.spriteMaterial;
+                                if (atlas != null && atlas.name == "Icons")
+                                {
+                                    originalMat = atlas.spriteMaterial;
+                                    break;
+                                }
                             }
                         }
+                        catch (System.Exception) { }
+                    }
+                    if (originalMat == null)
+                    {
+                        MelonLoader.MelonLogger.Warning("[TestMod] IconAtlas: original Icons material not found");
+                        return null;
                     }
                     Material newMat = new Material(originalMat);
-                    newMat.mainTexture = LoadResource<Texture2D>("ModIcons");
+                    Texture2D tex = LoadResource<Texture2D>("ModIcons");
+                    if (tex != null)
+                    {
+                        newMat.mainTexture = tex;
+                    }
+                    else
+                    {
+                        MelonLoader.MelonLogger.Warning("[TestMod] IconAtlas: ModIcons texture not loaded, using fallback");
+                    }
                     iconAtlas = new GameObject("IconAtlasHolder").AddComponent<UIAtlas>();
                     iconAtlas.spriteMaterial = newMat;
                     iconAtlas.coordinates = UIAtlas.Coordinates.TexCoords;

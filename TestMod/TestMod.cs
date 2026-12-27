@@ -162,25 +162,43 @@ namespace TestMod
             LoggerInstance.Msg($"Scene {sceneName} with build index {buildIndex} has been loaded!");
             if (buildIndex == 2)
             {
-                if (inventoryCollector == null)
+                try
                 {
-                    inventoryCollector = UnityEngine.Object.FindObjectOfType<InventoryCollector>();
+                    if (inventoryCollector == null)
+                    {
+                        inventoryCollector = UnityEngine.Object.FindObjectOfType<InventoryCollector>();
+                    }
                 }
-                InitNewBow();
+                catch (System.Exception ex) { LoggerInstance.Error("inventoryCollector init failed: " + ex); }
 
-                InvDatabase lootDataBase = GameObject.Find("LootDatabase").GetComponent<InvDatabase>();
-                InvDatabase toolDataBase = GameObject.Find("ToolsDatabase").GetComponent<InvDatabase>();
+                try { InitNewBow(); }
+                catch (System.Exception ex) { LoggerInstance.Error("InitNewBow failed: " + ex); }
 
-                Register(CopyItem("MirrorOfElves", lootDataBase, 4).SetPrice(250));
-                Register(CopyItem("RainbowOre", lootDataBase, 8).SetPrice(140));
+                try
+                {
+                    InvDatabase lootDataBase = GameObject.Find("LootDatabase").GetComponent<InvDatabase>();
+                    InvDatabase toolDataBase = GameObject.Find("ToolsDatabase").GetComponent<InvDatabase>();
 
-                InitRainbowRod();
+                    try { Register(CopyItem("MirrorOfElves", lootDataBase, 4).SetPrice(250)); }
+                    catch (System.Exception ex) { LoggerInstance.Error("Register MirrorOfElves failed: " + ex); }
+                    try { Register(CopyItem("RainbowOre", lootDataBase, 8).SetPrice(140)); }
+                    catch (System.Exception ex) { LoggerInstance.Error("Register RainbowOre failed: " + ex); }
 
-                Register(CopyItem("Amogus", lootDataBase, 4));
-                InitPotions();
+                    try { InitRainbowRod(); }
+                    catch (System.Exception ex) { LoggerInstance.Error("InitRainbowRod failed: " + ex); }
 
-                InitSusSword();
-                LoadRecipes();
+                    try { Register(CopyItem("Amogus", lootDataBase, 4)); }
+                    catch (System.Exception ex) { LoggerInstance.Error("Register Amogus failed: " + ex); }
+                    try { InitPotions(); }
+                    catch (System.Exception ex) { LoggerInstance.Error("InitPotions failed: " + ex); }
+
+                    try { InitSusSword(); }
+                    catch (System.Exception ex) { LoggerInstance.Error("InitSusSword failed: " + ex); }
+                }
+                catch (System.Exception ex) { LoggerInstance.Error("Item registration block failed: " + ex); }
+
+                try { LoadRecipes(); }
+                catch (System.Exception ex) { LoggerInstance.Error("LoadRecipes failed: " + ex); }
             }
             else if (buildIndex == 1)
             {
@@ -386,22 +404,31 @@ namespace TestMod
             susSwordTool.gameObject.name = "SusSword";
 
             var swordAttack = susSwordTool.GetComponent<SwordAttack>();
-            swordAttack.attackSounds = new AudioClip[2];
-            swordAttack.attackSounds[0] = LoadModResource.LoadResource<AudioClip>("sus1");
-            swordAttack.attackSounds[1] = LoadModResource.LoadResource<AudioClip>("sus2");
-            swordAttack.hitSounds = new AudioClip[1];
-            swordAttack.hitSounds[0] = LoadModResource.LoadResource<AudioClip>("sus3");
+            if (swordAttack != null)
+            {
+                swordAttack.attackSounds = new AudioClip[2];
+                var s1 = LoadModResource.LoadResource<AudioClip>("sus1");
+                var s2 = LoadModResource.LoadResource<AudioClip>("sus2");
+                var s3 = LoadModResource.LoadResource<AudioClip>("sus3");
+                if (s1 != null) swordAttack.attackSounds[0] = s1;
+                if (s2 != null) swordAttack.attackSounds[1] = s2;
+                swordAttack.hitSounds = new AudioClip[1];
+                if (s3 != null) swordAttack.hitSounds[0] = s3;
 
-            var originalHand = swordAttack.handTool;
-            var newHand = UnityEngine.Object.Instantiate<GameObject>(originalHand, originalHand.transform.parent);
-            newHand.transform.localPosition = originalHand.transform.localPosition;
-            newHand.transform.localRotation = originalHand.transform.localRotation;
-            newHand.transform.localScale = originalHand.transform.localScale;
-            newHand.gameObject.name = "SusSword";
-            GameObject.Destroy(newHand.GetComponent<AutoLoadResource>());
-            LoadModResource.Attach(newHand, "SusSword");
-
-            swordAttack.handTool = newHand;
+                var originalHand = swordAttack.handTool;
+                if (originalHand != null)
+                {
+                    var newHand = UnityEngine.Object.Instantiate<GameObject>(originalHand, originalHand.transform.parent);
+                    newHand.transform.localPosition = originalHand.transform.localPosition;
+                    newHand.transform.localRotation = originalHand.transform.localRotation;
+                    newHand.transform.localScale = originalHand.transform.localScale;
+                    newHand.gameObject.name = "SusSword";
+                    var auto = newHand.GetComponent<AutoLoadResource>();
+                    if (auto != null) GameObject.Destroy(auto);
+                    LoadModResource.Attach(newHand, "SusSword");
+                    swordAttack.handTool = newHand;
+                }
+            }
 
             susSword.attachment = susSwordTool;
 
@@ -437,20 +464,35 @@ namespace TestMod
             magicAttackComponent.needMana = 60;
             magicAttackComponent.coolDown = 1.1f;
             GameObject particles = LoadModResource.LoadResource<GameObject>("RainbowParticles");
-            particles.AddComponent<DestroyThisTimed>().destroyTime = 2f;
-            magicAttackComponent.magicEffect = particles;
+            if (particles != null)
+            {
+                particles.AddComponent<DestroyThisTimed>().destroyTime = 2f;
+                magicAttackComponent.magicEffect = particles;
+            }
+            else
+            {
+                LoggerInstance.Warning("RainbowParticles not loaded, using default magic effect");
+            }
 
-            GameObject newStaffObj = UnityEngine.Object.Instantiate<GameObject>(magicAttackComponent.staffObj, magicAttackComponent.staffObj.transform.parent);
-            newStaffObj.transform.localPosition = magicAttackComponent.staffObj.transform.localPosition;
-            newStaffObj.transform.localRotation = magicAttackComponent.staffObj.transform.localRotation;
-            newStaffObj.transform.localScale = magicAttackComponent.staffObj.transform.localScale;
-            newStaffObj.gameObject.name = "RainbowRod";
-            GameObject.Destroy(newStaffObj.GetComponent<AutoLoadResource>());
-            LoadModResource.Attach(newStaffObj, "RainbowRod");
+            if (magicAttackComponent.staffObj != null)
+            {
+                GameObject newStaffObj = UnityEngine.Object.Instantiate<GameObject>(magicAttackComponent.staffObj, magicAttackComponent.staffObj.transform.parent);
+                newStaffObj.transform.localPosition = magicAttackComponent.staffObj.transform.localPosition;
+                newStaffObj.transform.localRotation = magicAttackComponent.staffObj.transform.localRotation;
+                newStaffObj.transform.localScale = magicAttackComponent.staffObj.transform.localScale;
+                newStaffObj.gameObject.name = "RainbowRod";
+                var auto = newStaffObj.GetComponent<AutoLoadResource>();
+                if (auto != null) GameObject.Destroy(auto);
+                LoadModResource.Attach(newStaffObj, "RainbowRod");
 
-            newStaffObj.GetComponent<HandTools>().PositionOffset += new Vector3(0, 0.1f, 0);
+                var handTools = newStaffObj.GetComponent<HandTools>();
+                if (handTools != null)
+                {
+                    handTools.PositionOffset += new Vector3(0, 0.1f, 0);
+                }
 
-            magicAttackComponent.staffObj = newStaffObj;
+                magicAttackComponent.staffObj = newStaffObj;
+            }
 
             rod.attachment = rainbowStaffTool;
 
@@ -667,6 +709,7 @@ namespace TestMod
         {
             InvBaseItem originalItem = invDataBase.items[originalItemId];
 
+            var iconAtlas = LoadModResource.IconAtlas;
             InvBaseItem item = new InvBaseItem()
             {
                 id16 = modId16++,
@@ -677,8 +720,8 @@ namespace TestMod
                 effects = originalItem.effects,
                 extraOptions = originalItem.extraOptions,
 
-                iconAtlas = LoadModResource.IconAtlas,  //originalItem.iconAtlas,
-                iconName = itemName,                    //originalItem.iconName,
+                iconAtlas = iconAtlas != null ? iconAtlas : originalItem.iconAtlas,
+                iconName = iconAtlas != null ? itemName : originalItem.iconName,
 
                 loot = LootParentHack.Make(originalItem.loot, itemName),
                 name = itemName,                        //originalItem.name,
