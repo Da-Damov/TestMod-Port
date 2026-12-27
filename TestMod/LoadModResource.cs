@@ -13,6 +13,7 @@ namespace TestMod
     {
         private static readonly Dictionary<string, UnityEngine.Object> resources = new Dictionary<string, UnityEngine.Object>();
         public static readonly Dictionary<string, GameObject> SpawnedModels = new Dictionary<string, GameObject>();
+        public static readonly Dictionary<string, GameObject> HideRoots = new Dictionary<string, GameObject>();
         public static readonly Dictionary<string, Vector3> DefaultPos = new Dictionary<string, Vector3>();
         public static readonly Dictionary<string, Vector3> DefaultRot = new Dictionary<string, Vector3>();
         public static readonly Dictionary<string, Vector3> DefaultScale = new Dictionary<string, Vector3>();

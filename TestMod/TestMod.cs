@@ -423,7 +423,7 @@ namespace TestMod
             var harmony = new HarmonyLib.Harmony("com.testmod.translationpatch");
             harmony.PatchAll();
             Debug.Log("MyMod: Harmony patches applied!");
-            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v4 (renderer-hide+simple-freecam+3rdperson)");
+            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v5 (enforce-hide+freecam-movefix+3rdperson-lateupdate)");
             LoggerInstance.Msg(Path.Combine(Application.persistentDataPath, "recipe"));
         }
 
@@ -439,13 +439,28 @@ namespace TestMod
                     disabledCharControllers.Clear();
                     disabledCanvasesForFreeCam.Clear();
 
-                    // Disable character controllers -> noclip (no collision)
+                    // Disable character controllers -> noclip
                     foreach (var cc in UnityEngine.Object.FindObjectsOfType<CharacterController>())
                     {
                         if (cc != null && cc.enabled) { cc.enabled = false; disabledCharControllers.Add(cc); }
                     }
 
-                    // Hide UI canvases (like F1) but keep our IMGUI tuner/debug canvas.
+                    // Disable movement (but NOT look/camera) scripts to prevent fighting/manual move
+                    foreach (var mb in UnityEngine.Object.FindObjectsOfType<MonoBehaviour>())
+                    {
+                        if (mb == null || !mb.enabled) continue;
+                        var n = mb.GetType().Name.ToLowerInvariant();
+                        bool isMove = n.Contains("playermovement") || n.Contains("charactercontroller") || n.Contains("fpscontroller") ||
+                                      n.Contains("motor") || n.Contains("locomotion") || n.Contains("playercontrol");
+                        bool isLook = n.Contains("look") || n.Contains("camera") || n.Contains("mouse");
+                        if (isMove && !isLook)
+                        {
+                            mb.enabled = false;
+                            disabledForFreeCam.Add(mb);
+                        }
+                    }
+
+                    // Hide UI canvases (like F1)
                     foreach (var c in UnityEngine.Object.FindObjectsOfType<Canvas>())
                     {
                         if (c == null || !c.enabled) continue;
@@ -458,6 +473,10 @@ namespace TestMod
                 }
                 else
                 {
+                    foreach (var mb in disabledForFreeCam)
+                    {
+                        try { if (mb != null) mb.enabled = true; } catch { }
+                    }
                     foreach (var cc in disabledCharControllers)
                     {
                         try { if (cc != null) cc.enabled = true; } catch { }
@@ -500,9 +519,54 @@ namespace TestMod
                 target.position += move.normalized * speed * Time.deltaTime;
         }
 
+        private void EnforceCustomModelHide()
+        {
+            try
+            {
+                foreach (var kv in LoadModResource.HideRoots)
+                {
+                    string name = kv.Key;
+                    var root = kv.Value;
+                    if (root == null) continue;
+                    // only enforce while the weapon is active
+                    if (!root.activeInHierarchy) continue;
+                    // hide all renderers under root
+                    foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (r == null) continue;
+                        r.enabled = false;
+                    }
+                    // re-enable our custom model
+                    if (LoadModResource.SpawnedModels.TryGetValue(name, out var sm) && sm != null)
+                    {
+                        foreach (var r in sm.GetComponentsInChildren<Renderer>(true))
+                            if (r != null) r.enabled = true;
+                        var mr = sm.GetComponent<Renderer>();
+                        if (mr != null) mr.enabled = true;
+                    }
+                }
+            }
+            catch { }
+        }
+
         public override void OnLateUpdate()
         {
-            // no camera detach; freecam moves the player/root in Update
+            EnforceCustomModelHide();
+
+            if (thirdPerson)
+            {
+                var cam = Camera.main;
+                if (cam != null && camOrigSaved)
+                {
+                    cam.transform.localPosition = camOrigLocalPos + new Vector3(0f, 0.8f, -2.5f);
+                    cam.transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
+                }
+                if (thirdPersonCapsule != null)
+                {
+                    var root = cam != null ? cam.transform.root : null;
+                    if (root != null) thirdPersonCapsule.transform.position = root.position + new Vector3(0f, 1f, 0f);
+                }
+            }
         }
 
         private void ToggleThirdPerson()
@@ -741,9 +805,8 @@ namespace TestMod
                         if (hand != null)
                         {
                             LoadModResource.ReplaceVisual(hand, "SusSword", tool);
-                            // extra safety: hide any remaining vanilla renderers in whole tool
+                            LoadModResource.HideRoots["SusSword"] = tool;
                             LoadModResource.HideRenderers(tool);
-                            // but keep our spawned model visible
                             if (LoadModResource.SpawnedModels.TryGetValue("SusSword", out var sm) && sm != null)
                             {
                                 foreach (var r in sm.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = true;
@@ -958,11 +1021,10 @@ namespace TestMod
                         if (gunTool != null)
                         {
                             LoadModResource.ReplaceVisual(gunTool, "CustomBow", bowComponent.gameObject);
-                            // extra safety: hide vanilla renderers that may live outside searched roots
+                            LoadModResource.HideRoots["CustomBow"] = bowComponent.gameObject;
                             LoadModResource.HideRenderers(bowComponent.gameObject);
                             if (bowComponent.bowObject != null) LoadModResource.HideRenderers(bowComponent.bowObject);
                             if (gunTool != null) LoadModResource.HideRenderers(gunTool);
-                            // keep our model visible
                             if (LoadModResource.SpawnedModels.TryGetValue("CustomBow", out var sm) && sm != null)
                             {
                                 foreach (var r in sm.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = true;
