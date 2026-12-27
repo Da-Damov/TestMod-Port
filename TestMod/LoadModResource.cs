@@ -184,8 +184,8 @@ namespace TestMod
                     textureName = "Elven Long Bow Diffuse";
                     // Approximation - needs in-game tuning
                     localPos = Vector3.zero;
-                    localEuler = new Vector3(-90f, 0f, 0f);
-                    localScale = Vector3.one * 1.0f;
+                    localEuler = new Vector3(0f, 90f, 0f);
+                    localScale = Vector3.one * 0.02f;
                     break;
                 default:
                     return null;
