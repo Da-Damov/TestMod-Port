@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Il2Cpp;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using UnityEngine;
 
 namespace TestMod
@@ -36,8 +37,8 @@ namespace TestMod
                     }
                     Debug.Log("Loading into array");
                     byte[] bundleData = System.IO.File.ReadAllBytes(bundlePath);
-                    Debug.Log("Lead from memory");
-                    assetBundle = AssetBundle.LoadFromMemory(bundleData);
+                    Debug.Log("Load from memory");
+                    assetBundle = AssetBundle.LoadFromMemory(new Il2CppStructArray<byte>(bundleData));
                     isBundleLoaded = true;
                 }
                 Debug.Log($"Load res {name}");

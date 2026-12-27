@@ -15,7 +15,6 @@
     <Reference Include="MelonLoader"><HintPath>../../Game/MelonLoader/net6/MelonLoader.dll</HintPath></Reference>
     <Reference Include="0Harmony"><HintPath>../../Game/MelonLoader/net6/0Harmony.dll</HintPath></Reference>
     <Reference Include="Il2CppInterop.Runtime"><HintPath>../../Game/MelonLoader/net6/Il2CppInterop.Runtime.dll</HintPath></Reference>
-    <Reference Include="Il2CppInterop.Runtime.HarmonySupport"><HintPath>../../Game/MelonLoader/net6/Il2CppInterop.Runtime.HarmonySupport.dll</HintPath></Reference>
     <Reference Include="../../Game/MelonLoader/Il2CppAssemblies/*.dll" />
   </ItemGroup>
 </Project>

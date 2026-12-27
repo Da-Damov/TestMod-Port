@@ -225,7 +225,7 @@ namespace TestMod
         public override void OnInitializeMelon()
         {
             logCallback = (Application.LogCallback)OnLogMessageReceived;
-            Application.logMessageReceived += logCallback;
+            Application.add_logMessageReceived(logCallback);
             var harmony = new HarmonyLib.Harmony("com.testmod.translationpatch");
             harmony.PatchAll();
             Debug.Log("MyMod: Harmony patches applied!");
@@ -269,8 +269,12 @@ namespace TestMod
                     lootPrefab,
                     Camera.main.transform.position + UnityEngine.Random.insideUnitSphere * 0.3f + new Vector3(0, 4, 0),
                     Quaternion.identity);
-                gameObject.SendMessage("SetCount", num);
-                gameObject.SendMessage("SetPickup", true);
+                Loot loot = gameObject.GetComponent<Loot>();
+                if (loot != null)
+                {
+                    gameObject.SendMessage("SetCount", num);
+                    loot.SetPickup(true);
+                }
             }
             if (Input.GetKeyDown(KeyCode.F11))
             {
@@ -720,7 +724,7 @@ namespace TestMod
         {
             if (logCallback != null)
             {
-                Application.logMessageReceived -= logCallback;
+                Application.remove_logMessageReceived(logCallback);
             }
         }
 
