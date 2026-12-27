@@ -176,15 +176,14 @@ namespace TestMod
                     meshName = "Cube";
                     textureName = "SusSword";
                     localPos = new Vector3(0f, 0f, 0f);
-                    localEuler = new Vector3(0f, 0f, 90f);
+                    localEuler = new Vector3(0f, 0f, 180f);
                     localScale = new Vector3(2000f, 2000f, 2000f);
                     break;
                 case "CustomBow":
                     meshName = "Elven Long Bow";
                     textureName = "Elven Long Bow Diffuse";
-                    // Approximate combined transform from original hierarchy
                     localPos = new Vector3(0f, 0f, 0f);
-                    localEuler = new Vector3(-90f, 0f, 0f);
+                    localEuler = new Vector3(0f, 0f, 0f);
                     localScale = Vector3.one * 2.5f;
                     break;
                 default:
@@ -446,7 +445,7 @@ namespace TestMod
         /// Non-destructive: hide existing visual renderers on the hand tool and attach our model as a child.
         /// Keeps all weapon logic/components intact.
         /// </summary>
-        public static void AttachVisual(GameObject handTool, string resourceName)
+        public static void AttachVisual(GameObject handTool, string resourceName, GameObject extraHideRoot = null)
         {
             GameObject model = LoadResource<GameObject>(resourceName);
             if (model == null || handTool == null) return;
@@ -455,17 +454,37 @@ namespace TestMod
             var targets = new System.Collections.Generic.List<Transform>();
             try
             {
-                foreach (var r in handTool.GetComponentsInChildren<MeshRenderer>(true))
+                void HideIn(GameObject root)
                 {
-                    if (r == null) continue;
-                    targets.Add(r.transform);
-                    r.enabled = false;
+                    if (root == null) return;
+                    foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        if (r == null) continue;
+                        targets.Add(r.transform);
+                        r.enabled = false;
+                    }
+                    foreach (var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    {
+                        if (r == null) continue;
+                        targets.Add(r.transform);
+                        r.enabled = false;
+                    }
                 }
-                foreach (var r in handTool.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+
+                HideIn(handTool);
+                if (extraHideRoot != null && extraHideRoot != handTool) HideIn(extraHideRoot);
+
+                // Also hide on parent a couple levels (some tools render from sibling/parent objects)
+                var p = handTool.transform != null ? handTool.transform.parent : null;
+                int up = 0;
+                while (p != null && up < 2)
                 {
-                    if (r == null) continue;
-                    targets.Add(r.transform);
-                    r.enabled = false;
+                    var pr = p.GetComponent<MeshRenderer>();
+                    if (pr != null) { targets.Add(p); pr.enabled = false; }
+                    var psr = p.GetComponent<SkinnedMeshRenderer>();
+                    if (psr != null) { targets.Add(p); psr.enabled = false; }
+                    p = p.parent;
+                    up++;
                 }
             }
             catch (Exception ex)

@@ -418,7 +418,7 @@ namespace TestMod
                     var sa = tool.GetComponent<SwordAttack>();
                     if (sa != null && sa.handTool != null)
                     {
-                        LoadModResource.AttachVisual(sa.handTool, "SusSword");
+                        LoadModResource.AttachVisual(sa.handTool, "SusSword", tool);
                     }
                     susSword.attachment = tool;
                 }
@@ -607,7 +607,7 @@ namespace TestMod
                     var gunEnabler = bowComponent.gameObject.GetComponent<GunEnabler>();
                     if (gunEnabler != null && gunEnabler.gunTool != null)
                     {
-                        LoadModResource.AttachVisual(gunEnabler.gunTool, "CustomBow");
+                        LoadModResource.AttachVisual(gunEnabler.gunTool, "CustomBow", bowComponent.gameObject);
                     }
                     attachment = bowComponent.gameObject;
                 }
