@@ -405,45 +405,7 @@ namespace TestMod
 
             InvBaseItem susSword = CopyItem("SusSword", toolDataBase, 2);
 
-            var susSwordTool = UnityEngine.Object.Instantiate<GameObject>(susSword.attachment, susSword.attachment.transform.parent);
-            susSwordTool.transform.localPosition = susSword.attachment.transform.localPosition;
-            susSwordTool.transform.localRotation = susSword.attachment.transform.localRotation;
-            susSwordTool.transform.localScale = susSword.attachment.transform.localScale;
-            susSwordTool.gameObject.name = "SusSword";
-
-            var swordAttack = susSwordTool.GetComponent<SwordAttack>();
-            if (swordAttack != null)
-            {
-                swordAttack.attackSounds = new AudioClip[2];
-                var s1 = LoadModResource.LoadResource<AudioClip>("sus1");
-                var s2 = LoadModResource.LoadResource<AudioClip>("sus2");
-                var s3 = LoadModResource.LoadResource<AudioClip>("sus3");
-                if (s1 != null) swordAttack.attackSounds[0] = s1;
-                if (s2 != null) swordAttack.attackSounds[1] = s2;
-                swordAttack.hitSounds = new AudioClip[1];
-                if (s3 != null) swordAttack.hitSounds[0] = s3;
-
-                var originalHand = swordAttack.handTool;
-                if (originalHand != null)
-                {
-                    var newHand = UnityEngine.Object.Instantiate<GameObject>(originalHand, originalHand.transform.parent);
-                    newHand.transform.localPosition = originalHand.transform.localPosition;
-                    newHand.transform.localRotation = originalHand.transform.localRotation;
-                    newHand.transform.localScale = originalHand.transform.localScale;
-                    newHand.gameObject.name = "SusSword";
-                    var customModel = LoadModResource.LoadResource<GameObject>("SusSword");
-                    if (customModel != null)
-                    {
-                        var auto = newHand.GetComponent<AutoLoadResource>();
-                        if (auto != null) GameObject.Destroy(auto);
-                        LoadModResource.Attach(newHand, "SusSword");
-                    }
-                    swordAttack.handTool = newHand;
-                }
-            }
-
-            susSword.attachment = susSwordTool;
-
+            // Keep vanilla attachment/behavior for reliability.
             susSword.effects = new List<InvEffect>();
             susSword.effects.Add(
                 new InvEffect()
@@ -602,81 +564,16 @@ namespace TestMod
 
         private void InitNewBow()
         {
-            Bow bow = UnityEngine.Object.FindObjectOfType<Bow>();
-            if (bow == null)
-            {
-                var rezult = Resources.FindObjectsOfTypeAll<Bow>();
-                LoggerInstance.Msg($"Bows found: {rezult.Length}");
-                if (rezult.Length > 0)
-                {
-                    bow = rezult[0];
-                }
-            }
-            Bow bowComponent = null;
-            if (bow != null)
-            {
-                bowComponent = UnityEngine.Object.Instantiate<Bow>(bow, bow.transform.parent);
-                bowComponent.transform.localPosition = bow.transform.localPosition;
-                bowComponent.transform.localRotation = bow.transform.localRotation;
-                bowComponent.transform.localScale = bow.transform.localScale;
-                bowComponent.coolDown = 0.7f;
-                bowComponent.gameObject.name = "CustomBow";
-                bowComponent.sound = new AudioClip[2];
-                bowComponent.sound[0] = LoadModResource.LoadResource<AudioClip>("CustomBowShoot1ed");
-                bowComponent.sound[1] = LoadModResource.LoadResource<AudioClip>("CustomBowShoot2ed");
-            }
-
             InvDatabase invBase = GameObject.Find("ToolsDatabase").GetComponent<InvDatabase>();
             InvBaseItem originalBow = invBase.items[3];
 
-            GameObject bowGameObject;
-            if (bowComponent != null)
-            {
-                bowGameObject = bowComponent.gameObject;
-                GunEnabler gunEnablerComponent = bowGameObject.GetComponent<GunEnabler>();
-
-                GameObject originalBowTool = gunEnablerComponent.gunTool;
-
-                GameObject customBowTool = UnityEngine.Object.Instantiate<GameObject>(originalBowTool);
-                customBowTool.name = "CustomBow";
-                customBowTool.transform.SetParent(originalBowTool.transform.parent, false);
-                customBowTool.transform.localPosition = originalBowTool.transform.localPosition;
-                customBowTool.transform.localRotation = originalBowTool.transform.localRotation;
-                customBowTool.transform.localScale = originalBowTool.transform.localScale;
-
-                var bowModel = LoadModResource.LoadResource<GameObject>("CustomBow");
-                if (bowModel != null)
-                {
-                    GameObject.Destroy(customBowTool.GetComponent<AutoLoadResource>());
-                    LoadModResource.Attach(customBowTool, "CustomBow");
-                }
-
-                gunEnablerComponent.gunTool = customBowTool;
-                bowComponent.bowObject = customBowTool;
-
-                var assignArrow = customBowTool.GetComponentInChildren<AssignArrow>(true);
-                if (assignArrow != null)
-                {
-                    bowComponent.arrowBow = assignArrow;
-                }
-                var animation = customBowTool.GetComponentInChildren<Animation>(true);
-                if (animation != null)
-                {
-                    bowComponent.animation = animation;
-                }
-            }
-            else
-            {
-                bowComponent = originalBow.attachment.GetComponent<Bow>();
-                bowGameObject = bowComponent.gameObject;
-            }
-
+            // Keep vanilla attachment/behavior for reliability. (Custom 3D model from old bundle is not safe to load on Unity 6.)
             GameObject newLoot = LootParentHack.Make(originalBow.loot, "CustomBow");
 
             InvBaseItem customBow = new InvBaseItem()
             {
                 id16 = modId16++,
-                attachment = bowGameObject,
+                attachment = originalBow.attachment,
                 category = originalBow.category,
                 color = originalBow.color,
                 durability = 250,
