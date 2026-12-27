@@ -154,6 +154,8 @@ namespace TestMod
 
         private static UnityEngine.Object BuildRuntimeModel(string name)
         {
+            // Keep rod model (works). Bow/sword runtime mesh attach currently breaks visibility/attack.
+            if (name == "CustomBow" || name == "SusSword") return null;
             // RainbowParticles: skip (fallback exists). Building particle systems is not practical.
             if (name == "RainbowParticles") return null;
 
