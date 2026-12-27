@@ -168,23 +168,24 @@ namespace TestMod
                 case "RainbowRod":
                     meshName = "Cube_1";
                     textureName = "RainbowStarRod";
-                    localPos = Vector3.zero;
-                    localEuler = new Vector3(-90f, 0f, 0f);
-                    localScale = Vector3.one * 0.6f;
+                    localPos = new Vector3(-0.0018f, 0.011f, 0.0017f);
+                    localEuler = new Vector3(-45f, 0f, 0f);
+                    localScale = new Vector3(0.8f, 0.85f, 0.8f);
                     break;
                 case "SusSword":
-                    meshName = "Cube"; // fallback visual; simple textured shape
+                    meshName = "Cube"; // simple visual stand-in
                     textureName = "SusSword";
                     localPos = Vector3.zero;
-                    localEuler = new Vector3(-90f, 0f, 0f);
-                    localScale = Vector3.one * 0.5f;
+                    localEuler = new Vector3(0f, 0f, 90f);
+                    localScale = new Vector3(2000f, 2000f, 2000f);
                     break;
                 case "CustomBow":
                     meshName = "Elven Long Bow";
                     textureName = "Elven Long Bow Diffuse";
-                    localPos = Vector3.zero;
-                    localEuler = Vector3.zero;
-                    localScale = Vector3.one;
+                    // Approximation of original hierarchy: root scale 0.02 * bow_e rot(-90,-90,90?) * armature scale 100
+                    localPos = new Vector3(0.01f, 0f, -0.03f);
+                    localEuler = new Vector3(0f, 180f, 0f);
+                    localScale = Vector3.one * 0.025f;
                     break;
                 default:
                     return null;
@@ -198,7 +199,7 @@ namespace TestMod
             }
 
             Texture2D tex = LoadResource<Texture2D>(textureName);
-            Shader shader = FindShader("Standard") ?? FindShader("Legacy Shaders/Diffuse") ?? FindShader("Unlit/Texture");
+            Shader shader = FindSafeShader();
             if (shader == null)
             {
                 MelonLoader.MelonLogger.Warning("[TestMod] No shader found for model '" + name + "'");
@@ -224,15 +225,38 @@ namespace TestMod
 
         private static Shader FindShader(string name)
         {
+            try { var s = Shader.Find(name); if (s != null) return s; } catch (Exception) { }
+            return null;
+        }
+
+        private static Shader FindSafeShader()
+        {
+            // Prefer known-good pipeline shaders by name.
+            var s =
+                FindShader("Universal Render Pipeline/Lit")
+                ?? FindShader("Universal Render Pipeline/Simple Lit")
+                ?? FindShader("Standard")
+                ?? FindShader("Mobile/Diffuse")
+                ?? FindShader("Unlit/Texture");
+            if (s != null) return s;
+
+            // Last resort: borrow from an existing mesh renderer.
             try
             {
-                var s = Shader.Find(name);
-                return s;
+                foreach (var r in Resources.FindObjectsOfTypeAll<MeshRenderer>())
+                {
+                    if (r == null) continue;
+                    var m = r.sharedMaterial;
+                    if (m == null) continue;
+                    var sh = m.shader;
+                    if (sh == null) continue;
+                    string sn = sh.name ?? "";
+                    if (sn.Contains("Hidden") || sn.Contains("GUI") || sn.Contains("Sprite") || sn.Contains("Particle")) continue;
+                    return sh;
+                }
             }
-            catch (Exception)
-            {
-                return null;
-            }
+            catch (Exception) { }
+            return null;
         }
 
         private static Mesh LoadMeshFromJson(string meshName)
