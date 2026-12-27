@@ -335,7 +335,11 @@ namespace TestMod
             GameObject potion = UnityEngine.Object.Instantiate<GameObject>(originalPotion, originalPotion.transform.localPosition, originalPotion.transform.localRotation);
             foreach (var mr in potion.GetComponentsInChildren<MeshRenderer>())
             {
-                (mr.sharedMaterial = new Material(mr.sharedMaterial)).mainTexture = LoadModResource.LoadResource<Texture2D>("BottleSpiderVenom");
+                var mat = new Material(mr.sharedMaterial);
+                var tex = LoadModResource.LoadResource<Texture2D>("BottleSpiderVenom");
+                if (tex != null) mat.mainTexture = tex;
+                else MelonLogger.Warning("[TestMod] BottleSpiderVenom texture missing, keeping original");
+                mr.sharedMaterial = mat;
             }
             LoadModResource.AssignChild(spiderVenomHand, potion);
 
@@ -354,7 +358,11 @@ namespace TestMod
             GameObject potion2 = UnityEngine.Object.Instantiate<GameObject>(originalPotion, originalPotion.transform.localPosition, originalPotion.transform.localRotation);
             foreach (var mr in potion2.GetComponentsInChildren<MeshRenderer>())
             {
-                (mr.sharedMaterial = new Material(mr.sharedMaterial)).mainTexture = LoadModResource.LoadResource<Texture2D>("BottleExperiencePotion");
+                var mat = new Material(mr.sharedMaterial);
+                var tex = LoadModResource.LoadResource<Texture2D>("BottleExperiencePotion");
+                if (tex != null) mat.mainTexture = tex;
+                else MelonLogger.Warning("[TestMod] BottleExperiencePotion texture missing, keeping original");
+                mr.sharedMaterial = mat;
             }
 
             InvBaseItem experiencePotion = CopyItem("ExperiencePotion", toolDataBase, 29);

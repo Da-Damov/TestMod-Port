@@ -29,26 +29,224 @@ namespace TestMod
         {
             if (!resources.ContainsKey(name))
             {
-                if (!isBundleLoaded)
-                {
-                    Debug.Log("Loading AssetBundle at:");
-                    string bundlePath = Application.dataPath + "/../" + bundleName;
-                    Debug.Log(bundlePath);
-                    if (File.Exists(bundlePath))
-                    {
-                        Debug.Log("File exists!");
-                    }
-                    Debug.Log("Loading into array");
-                    byte[] bundleData = System.IO.File.ReadAllBytes(bundlePath);
-                    Debug.Log("Load from memory");
-                    assetBundle = AssetBundle.LoadFromMemory(new Il2CppStructArray<byte>(bundleData));
-                    isBundleLoaded = true;
-                }
+                EnsureBundleLoaded();
                 Debug.Log($"Load res {name}");
-                resources[name] = LoadAssetCompat(assetBundle, name, Il2CppType.Of<T>());
+                var loaded = LoadAssetCompat(assetBundle, name, Il2CppType.Of<T>());
+
+                if (loaded == null && typeof(T) == typeof(Texture2D))
+                {
+                    loaded = LoadTextureFromDisk(name);
+                }
+                if (loaded == null && typeof(T) == typeof(AudioClip))
+                {
+                    loaded = LoadAudioFromDisk(name);
+                }
+
+                resources[name] = loaded;
             }
             Debug.Log("Loaded res: " + (resources[name] != null ? resources[name].name : "null"));
             return resources[name] != null ? resources[name].TryCast<T>() : null;
+        }
+
+        private static UnityEngine.Object LoadAudioFromDisk(string name)
+        {
+            try
+            {
+                string baseDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Mods"));
+                string[] candidates = new string[]
+                {
+                    Path.Combine(baseDir, name + ".wav"),
+                    Path.Combine(baseDir, "Extracted", name + ".wav"),
+                    Path.Combine(baseDir, name + ".ogg"),
+                    Path.Combine(baseDir, "Extracted", name + ".ogg"),
+                };
+                string found = null;
+                for (int i = 0; i < candidates.Length; i++)
+                {
+                    if (File.Exists(candidates[i])) { found = candidates[i]; break; }
+                }
+                if (found == null) return null;
+
+                byte[] file = File.ReadAllBytes(found);
+                if (found.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                {
+                    return LoadWav(name, file, found);
+                }
+
+                MelonLoader.MelonLogger.Warning("[TestMod] Audio disk fallback only supports wav for now: " + found);
+                return null;
+            }
+            catch (System.Exception ex)
+            {
+                MelonLoader.MelonLogger.Warning("[TestMod] LoadAudioFromDisk failed for '" + name + "': " + ex.Message);
+                return null;
+            }
+        }
+
+        private static UnityEngine.Object LoadWav(string name, byte[] wav, string path)
+        {
+            // Minimal PCM WAV parser
+            if (wav.Length < 44) return null;
+            int channels = BitConverter.ToInt16(wav, 22);
+            int sampleRate = BitConverter.ToInt32(wav, 24);
+            int bitsPerSample = BitConverter.ToInt16(wav, 34);
+            // find "data" chunk
+            int pos = 12;
+            int dataPos = -1; int dataSize = 0;
+            while (pos + 8 <= wav.Length)
+            {
+                int chunkId = BitConverter.ToInt32(wav, pos);
+                int chunkSize = BitConverter.ToInt32(wav, pos + 4);
+                // "data" = 0x61746164
+                if (chunkId == 0x61746164)
+                {
+                    dataPos = pos + 8;
+                    dataSize = chunkSize;
+                    break;
+                }
+                pos += 8 + chunkSize + (chunkSize % 2);
+            }
+            if (dataPos < 0 || dataPos + dataSize > wav.Length) return null;
+            if (bitsPerSample != 16) { MelonLoader.MelonLogger.Warning("[TestMod] WAV not 16-bit: " + path); return null; }
+            int sampleCount = dataSize / 2; // 16-bit samples
+            int frameCount = sampleCount / channels;
+            var data = new Il2CppStructArray<float>(sampleCount);
+            for (int i = 0; i < sampleCount; i++)
+            {
+                short s = BitConverter.ToInt16(wav, dataPos + i * 2);
+                data[i] = s / 32768f;
+            }
+            var clip = AudioClip.Create(name, frameCount, channels, sampleRate, false);
+            clip.SetData(data, 0);
+            MelonLoader.MelonLogger.Msg("[TestMod] Loaded audio from disk: " + path + " (" + channels + "ch " + sampleRate + "Hz " + frameCount + " frames)");
+            return clip;
+        }
+
+        private static void EnsureBundleLoaded()
+        {
+            if (isBundleLoaded) return;
+            string bundlePath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", bundleName));
+            MelonLoader.MelonLogger.Msg($"[TestMod] Loading AssetBundle at: {bundlePath} (exists={File.Exists(bundlePath)})");
+            try
+            {
+                // Prefer LoadFromFile (more reliable on il2cpp/Unity 6).
+                assetBundle = AssetBundle.LoadFromFile(bundlePath);
+                MelonLoader.MelonLogger.Msg("[TestMod] AssetBundle.LoadFromFile => " + (assetBundle != null ? "OK" : "null"));
+            }
+            catch (System.Exception ex)
+            {
+                MelonLoader.MelonLogger.Warning("[TestMod] LoadFromFile failed: " + ex.Message);
+            }
+
+            if (assetBundle == null)
+            {
+                try
+                {
+                    byte[] bundleData = System.IO.File.ReadAllBytes(bundlePath);
+                    assetBundle = AssetBundle.LoadFromMemory(new Il2CppStructArray<byte>(bundleData));
+                    MelonLoader.MelonLogger.Msg("[TestMod] AssetBundle.LoadFromMemory => " + (assetBundle != null ? "OK" : "null"));
+                }
+                catch (System.Exception ex)
+                {
+                    MelonLoader.MelonLogger.Warning("[TestMod] LoadFromMemory failed: " + ex.Message);
+                }
+            }
+
+            // Diagnostics: list asset names if possible.
+            try
+            {
+                if (assetBundle != null)
+                {
+                    var names = assetBundle.GetAllAssetNames();
+                    if (names != null)
+                    {
+                        MelonLoader.MelonLogger.Msg("[TestMod] Bundle asset names count=" + names.Length);
+                        for (int i = 0; i < names.Length; i++)
+                            MelonLoader.MelonLogger.Msg("[TestMod]   asset[" + i + "]=" + names[i]);
+                    }
+                }
+            }
+            catch (System.Exception ex)
+            {
+                MelonLoader.MelonLogger.Warning("[TestMod] GetAllAssetNames failed: " + ex.Message);
+            }
+
+            isBundleLoaded = true;
+        }
+
+        private static UnityEngine.Object LoadTextureFromDisk(string name)
+        {
+            try
+            {
+                string baseDir = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Mods"));
+                string[] candidates = new string[]
+                {
+                    Path.Combine(baseDir, name + ".png"),
+                    Path.Combine(baseDir, "Textures", name + ".png"),
+                    Path.Combine(baseDir, name + ".jpg"),
+                    Path.Combine(baseDir, "Textures", name + ".jpg"),
+                };
+                string found = null;
+                for (int i = 0; i < candidates.Length; i++)
+                {
+                    if (File.Exists(candidates[i])) { found = candidates[i]; break; }
+                }
+                if (found == null) return null;
+
+                byte[] data = File.ReadAllBytes(found);
+                // Create texture and load image bytes. IL2CPP Unity usually exposes ImageConversion.LoadImage.
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                bool ok = false;
+                try
+                {
+                    ok = UnityEngine.ImageConversion.LoadImage(tex, new Il2CppStructArray<byte>(data), false);
+                }
+                catch (System.Exception ex)
+                {
+                    MelonLoader.MelonLogger.Warning("[TestMod] ImageConversion.LoadImage(data[]) failed: " + ex.Message);
+                }
+                if (!ok)
+                {
+                    try
+                    {
+                        // Some interop versions expose byte[] differently
+                        ok = UnityEngine.ImageConversion.LoadImage(tex, data, false);
+                    }
+                    catch (System.Exception) { }
+                }
+                if (!ok)
+                {
+                    // Try the instance method if present on this Unity version.
+                    try
+                    {
+                        var mi = typeof(Texture2D).GetMethod("LoadImage", new System.Type[] { typeof(Il2CppStructArray<byte>) });
+                        if (mi != null)
+                        {
+                            object r = mi.Invoke(tex, new object[] { new Il2CppStructArray<byte>(data) });
+                            ok = r is bool b && b;
+                        }
+                    }
+                    catch (System.Exception ex)
+                    {
+                        MelonLoader.MelonLogger.Warning("[TestMod] Texture2D.LoadImage reflection failed: " + ex.Message);
+                    }
+                }
+                if (!ok)
+                {
+                    MelonLoader.MelonLogger.Warning("[TestMod] Failed to decode texture from disk: " + found);
+                    return null;
+                }
+                tex.name = name;
+                tex.filterMode = FilterMode.Point;
+                tex.wrapMode = TextureWrapMode.Clamp;
+                MelonLoader.MelonLogger.Msg("[TestMod] Loaded texture from disk: " + found + " (" + tex.width + "x" + tex.height + ")");
+                return tex;
+            }
+            catch (System.Exception ex)
+            {
+                MelonLoader.MelonLogger.Warning("[TestMod] LoadTextureFromDisk failed for '" + name + "': " + ex.Message);
+                return null;
+            }
         }
 
 
@@ -67,8 +265,27 @@ namespace TestMod
                     return null;
                 }
 
-                // Try LoadAllAssets first - no string marshaling needed.
-                // On some il2cpp interop versions this wrapper is also broken; catch and continue.
+                // Strategy 1: typed LoadAllAssets(type) - avoids parameterless ReadOnlySpan issue on some interop versions.
+                try
+                {
+                    var all = bundle.LoadAllAssets(type);
+                    if (all != null)
+                    {
+                        for (int i = 0; i < all.Length; i++)
+                        {
+                            var a = all[i];
+                            if (a == null) continue;
+                            if (string.Equals(a.name, name, StringComparison.Ordinal))
+                                return a;
+                        }
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    MelonLoader.MelonLogger.Warning($"[TestMod] LoadAllAssets(type) failed for '{name}': {ex.Message}");
+                }
+
+                // Strategy 2: parameterless LoadAllAssets() (may throw ReadOnlySpan issue on this runtime).
                 try
                 {
                     var all = bundle.LoadAllAssets();
@@ -79,24 +296,55 @@ namespace TestMod
                             var a = all[i];
                             if (a == null) continue;
                             if (string.Equals(a.name, name, StringComparison.Ordinal))
-                            {
                                 return a;
-                            }
                         }
-                        MelonLoader.MelonLogger.Warning($"[TestMod] Asset '{name}' not found in bundle (count={all.Length})");
-                        return null;
                     }
                 }
-                catch (System.Exception)
+                catch (System.Exception ex)
                 {
-                    // LoadAllAssets interop wrapper broken (ReadOnlySpan.GetPinnableReference missing).
-                    // Fall through to name-based lookup via reflection/InvokeMember if possible.
+                    MelonLoader.MelonLogger.Warning($"[TestMod] LoadAllAssets() failed for '{name}': {ex.Message}");
                 }
 
-                // Fallback: use Resources.FindObjectsOfTypeAll to locate a loaded asset by name after
-                // attempting a type-safe load path. Since direct string-based bundle LoadAsset is broken
-                // in this interop version, we skip the SEH-prone icall and report gracefully.
-                MelonLoader.MelonLogger.Warning($"[TestMod] Could not load asset '{name}' (bundle string-load interop unavailable); using vanilla fallback");
+                // Strategy 3: direct name-based LoadAsset(name, type).
+                try
+                {
+                    var a = bundle.LoadAsset(name, type);
+                    if (a != null) return a;
+                }
+                catch (System.Exception ex)
+                {
+                    MelonLoader.MelonLogger.Warning($"[TestMod] LoadAsset(name,type) failed for '{name}': {ex.Message}");
+                }
+
+                // Strategy 4: direct name-based LoadAsset(name).
+                try
+                {
+                    var a = bundle.LoadAsset(name);
+                    if (a != null) return a;
+                }
+                catch (System.Exception ex)
+                {
+                    MelonLoader.MelonLogger.Warning($"[TestMod] LoadAsset(name) failed for '{name}': {ex.Message}");
+                }
+
+                // Strategy 5: try FindObjectsOfTypeAll for already-loaded assets (last resort).
+                try
+                {
+                    var all = Resources.FindObjectsOfTypeAll<UnityEngine.Object>();
+                    for (int i = 0; i < all.Length; i++)
+                    {
+                        var a = all[i];
+                        if (a == null) continue;
+                        if (string.Equals(a.name, name, StringComparison.Ordinal))
+                            return a;
+                    }
+                }
+                catch (System.Exception ex)
+                {
+                    MelonLoader.MelonLogger.Warning($"[TestMod] FindObjectsOfTypeAll fallback failed for '{name}': {ex.Message}");
+                }
+
+                MelonLoader.MelonLogger.Warning($"[TestMod] Could not load asset '{name}' (all strategies failed)");
                 return null;
             }
             catch (System.Exception ex)
