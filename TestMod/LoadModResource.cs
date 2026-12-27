@@ -154,6 +154,9 @@ namespace TestMod
 
         private static UnityEngine.Object BuildRuntimeModel(string name)
         {
+            // Disabled: runtime mesh reconstruction is not 1:1 and breaks tool visuals.
+            // Original bundle cannot be loaded on Unity 6 (shader corruption + ReadOnlySpan).
+            return null;
             // RainbowParticles: skip (fallback exists). Building particle systems is not practical.
             if (name == "RainbowParticles") return null;
 
@@ -173,19 +176,18 @@ namespace TestMod
                     localScale = new Vector3(0.8f, 0.85f, 0.8f);
                     break;
                 case "SusSword":
-                    meshName = "Cube"; // simple visual stand-in
+                    meshName = "Cube";
                     textureName = "SusSword";
-                    localPos = Vector3.zero;
-                    localEuler = new Vector3(0f, 0f, 90f);
-                    localScale = new Vector3(2000f, 2000f, 2000f);
+                    localPos = new Vector3(0f, 0f, 0.2f);
+                    localEuler = new Vector3(90f, 0f, 0f);
+                    localScale = Vector3.one * 15f;
                     break;
                 case "CustomBow":
                     meshName = "Elven Long Bow";
                     textureName = "Elven Long Bow Diffuse";
-                    // Approximation - needs in-game tuning
                     localPos = Vector3.zero;
-                    localEuler = new Vector3(0f, 90f, 0f);
-                    localScale = Vector3.one * 0.02f;
+                    localEuler = new Vector3(0f, 0f, 0f);
+                    localScale = Vector3.one * 1.0f;
                     break;
                 default:
                     return null;
