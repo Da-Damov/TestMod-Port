@@ -154,8 +154,6 @@ namespace TestMod
 
         private static UnityEngine.Object BuildRuntimeModel(string name)
         {
-            // Keep rod model (works). Bow/sword runtime mesh attach currently breaks visibility/attack.
-            if (name == "CustomBow" || name == "SusSword") return null;
             // RainbowParticles: skip (fallback exists). Building particle systems is not practical.
             if (name == "RainbowParticles") return null;
 
@@ -441,6 +439,44 @@ namespace TestMod
             child.transform.localRotation = rot;
             child.transform.localScale = scl;
             child.SetActive(true);
+        }
+
+        /// <summary>
+        /// Non-destructive: hide existing visual renderers on the hand tool and attach our model as a child.
+        /// Keeps all weapon logic/components intact.
+        /// </summary>
+        public static void AttachVisual(GameObject handTool, string resourceName)
+        {
+            GameObject model = LoadResource<GameObject>(resourceName);
+            if (model == null || handTool == null) return;
+            try
+            {
+                // Hide original renderers (but keep components/logic)
+                foreach (var r in handTool.GetComponentsInChildren<MeshRenderer>(true))
+                    r.enabled = false;
+                foreach (var r in handTool.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    r.enabled = false;
+            }
+            catch (Exception ex)
+            {
+                MelonLoader.MelonLogger.Warning("[TestMod] AttachVisual hide renderers failed: " + ex.Message);
+            }
+
+            // Attach a fresh instance so we don't move the cached template
+            try
+            {
+                var inst = UnityEngine.Object.Instantiate(model);
+                inst.name = resourceName;
+                inst.transform.SetParent(handTool.transform, false);
+                inst.transform.localPosition = model.transform.localPosition;
+                inst.transform.localRotation = model.transform.localRotation;
+                inst.transform.localScale = model.transform.localScale;
+                inst.SetActive(true);
+            }
+            catch (Exception ex)
+            {
+                MelonLoader.MelonLogger.Warning("[TestMod] AttachVisual instantiate failed: " + ex.Message);
+            }
         }
 
         public static void AssignChild(GameObject parent, GameObject child)

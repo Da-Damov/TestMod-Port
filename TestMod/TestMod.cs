@@ -405,7 +405,29 @@ namespace TestMod
 
             InvBaseItem susSword = CopyItem("SusSword", toolDataBase, 2);
 
-            // Keep vanilla attachment/behavior for reliability.
+            try
+            {
+                var orig = susSword.attachment;
+                if (orig != null)
+                {
+                    var tool = UnityEngine.Object.Instantiate<GameObject>(orig, orig.transform.parent);
+                    tool.transform.localPosition = orig.transform.localPosition;
+                    tool.transform.localRotation = orig.transform.localRotation;
+                    tool.transform.localScale = orig.transform.localScale;
+                    tool.name = "SusSword";
+                    var sa = tool.GetComponent<SwordAttack>();
+                    if (sa != null && sa.handTool != null)
+                    {
+                        LoadModResource.AttachVisual(sa.handTool, "SusSword");
+                    }
+                    susSword.attachment = tool;
+                }
+            }
+            catch (System.Exception ex)
+            {
+                LoggerInstance.Warning("SusSword visual attach failed: " + ex.Message);
+            }
+
             susSword.effects = new List<InvEffect>();
             susSword.effects.Add(
                 new InvEffect()
@@ -567,16 +589,11 @@ namespace TestMod
             InvDatabase invBase = GameObject.Find("ToolsDatabase").GetComponent<InvDatabase>();
             InvBaseItem originalBow = invBase.items[3];
 
-            // Clone bow component for custom name/cooldown so CustomBowPatch (extra arrows) can trigger.
-            // Keep all original visual/tool references to avoid breaking shooting.
             GameObject attachment = originalBow.attachment;
             try
             {
                 Bow bow = originalBow.attachment != null ? originalBow.attachment.GetComponent<Bow>() : null;
-                if (bow == null)
-                {
-                    bow = UnityEngine.Object.FindObjectOfType<Bow>();
-                }
+                if (bow == null) bow = UnityEngine.Object.FindObjectOfType<Bow>();
                 if (bow != null)
                 {
                     Bow bowComponent = UnityEngine.Object.Instantiate<Bow>(bow, bow.transform.parent);
@@ -585,13 +602,19 @@ namespace TestMod
                     bowComponent.transform.localScale = bow.transform.localScale;
                     bowComponent.gameObject.name = "CustomBow";
                     bowComponent.coolDown = 0.7f;
-                    // Keep bowComponent.arrow, gunTool, bowObject, animation, arrowBow, sound as-is (vanilla)
+                    // Keep all references vanilla for shooting reliability.
+                    // Attach visual non-destructively to the gun tool (no reference replacement).
+                    var gunEnabler = bowComponent.gameObject.GetComponent<GunEnabler>();
+                    if (gunEnabler != null && gunEnabler.gunTool != null)
+                    {
+                        LoadModResource.AttachVisual(gunEnabler.gunTool, "CustomBow");
+                    }
                     attachment = bowComponent.gameObject;
                 }
             }
             catch (System.Exception ex)
             {
-                LoggerInstance.Warning("CustomBow clone failed, using vanilla attachment: " + ex.Message);
+                LoggerInstance.Warning("CustomBow setup failed, using vanilla attachment: " + ex.Message);
                 attachment = originalBow.attachment;
             }
 
