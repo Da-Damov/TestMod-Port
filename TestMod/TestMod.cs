@@ -428,7 +428,7 @@ namespace TestMod
             var harmony = new HarmonyLib.Harmony("com.testmod.translationpatch");
             harmony.PatchAll();
             Debug.Log("MyMod: Harmony patches applied!");
-            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v9 (wheel-zoom+freecam-capsule+bow-dump)");
+            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v10 (bow-parentname-hide+3rdperson-cursorlock)");
             LoggerInstance.Msg(Path.Combine(Application.persistentDataPath, "recipe"));
         }
 
@@ -617,20 +617,21 @@ namespace TestMod
                             if (thirdPersonCapsule != null && (go == thirdPersonCapsule || go.transform.IsChildOf(thirdPersonCapsule.transform))) continue;
 
                             string n = go.name.ToLowerInvariant();
-                            string full = n;
-                            try { full = go.transform.parent != null ? (go.transform.parent.name.ToLowerInvariant() + "/" + n) : n; } catch { }
+                            string pn = "";
+                            try { pn = go.transform.parent != null ? go.transform.parent.name.ToLowerInvariant() : ""; } catch { }
                             bool match = false;
                             if (name == "CustomBow")
                             {
                                 if (n.Contains("elven") || n.Contains("longbow") || (n.Contains("bow") && !n.Contains("cross"))) match = true;
+                                if (!match && (pn.Contains("bow") || pn.Contains("assassin") || pn.Contains("elven"))) match = true;
                                 // also hide generic renderers directly under camera weapon view when bow active
                                 if (!match && cam.transform != null && go.transform.IsChildOf(cam.transform))
                                 {
-                                    // hide weapon-like mesh renderers in first person arms, except our model
                                     if ((r is MeshRenderer || r is SkinnedMeshRenderer) && !n.Contains("arm") && !n.Contains("hand") && !n.Contains("player")) match = true;
                                 }
                             }
                             if (name == "SusSword" && (n.Contains("sword") || n.Contains("blade") || n.Contains("knife"))) match = true;
+                            if (!match && name == "SusSword" && (pn.Contains("sword") || pn.Contains("blade") || pn.Contains("knife"))) match = true;
                             if (match) r.enabled = false;
                         }
                     }
@@ -675,6 +676,7 @@ namespace TestMod
 
             if (thirdPerson)
             {
+                try { Cursor.lockState = CursorLockMode.Locked; Cursor.visible = false; } catch { }
                 if (Input.GetKeyDown(KeyCode.PageUp)) thirdPersonDistance = Mathf.Max(0.5f, thirdPersonDistance - 0.5f);
                 if (Input.GetKeyDown(KeyCode.PageDown)) thirdPersonDistance = Mathf.Min(10f, thirdPersonDistance + 0.5f);
                 try
