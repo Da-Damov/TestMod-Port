@@ -735,19 +735,17 @@ namespace TestMod
                 LoggerInstance.Msg($"RecipeManager not Found!");
                 return;
             }
-            string testModPath = Path.Combine(path, "TestMod");
-            System.Collections.Generic.IEnumerable<string> files;
-            if (Directory.Exists(testModPath))
-            {
-                files = Directory.GetFiles(testModPath, "*.xml", SearchOption.AllDirectories);
-            }
-            else
-            {
-                // Fallback: scan standard category subfolders (Craft Table, Furnace, Cauldron, etc.)
-                files = Directory.GetFiles(path, "*.xml", SearchOption.AllDirectories);
-            }
+            // Scan the Recipes folder recursively, so recipes placed in the
+            // standard category subfolders (Craft Table, Furnace, Cauldron)
+            // and in a TestMod subfolder are all found.
+            System.Collections.Generic.IEnumerable<string> files = Directory.GetFiles(path, "*.xml", SearchOption.AllDirectories);
+            var seenRecipeFiles = new System.Collections.Generic.HashSet<string>();
             foreach (string text in files)
             {
+                if (!seenRecipeFiles.Add(Path.GetFileName(text)))
+                {
+                    continue;
+                }
                 try
                 {
                     Recipe recipe = recipeManager.parse(File.ReadAllText(text));
