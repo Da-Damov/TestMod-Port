@@ -431,9 +431,13 @@ namespace TestMod
                     newHand.transform.localRotation = originalHand.transform.localRotation;
                     newHand.transform.localScale = originalHand.transform.localScale;
                     newHand.gameObject.name = "SusSword";
-                    var auto = newHand.GetComponent<AutoLoadResource>();
-                    if (auto != null) GameObject.Destroy(auto);
-                    LoadModResource.Attach(newHand, "SusSword");
+                    var customModel = LoadModResource.LoadResource<GameObject>("SusSword");
+                    if (customModel != null)
+                    {
+                        var auto = newHand.GetComponent<AutoLoadResource>();
+                        if (auto != null) GameObject.Destroy(auto);
+                        LoadModResource.Attach(newHand, "SusSword");
+                    }
                     swordAttack.handTool = newHand;
                 }
             }
@@ -489,9 +493,13 @@ namespace TestMod
                 newStaffObj.transform.localRotation = magicAttackComponent.staffObj.transform.localRotation;
                 newStaffObj.transform.localScale = magicAttackComponent.staffObj.transform.localScale;
                 newStaffObj.gameObject.name = "RainbowRod";
-                var auto = newStaffObj.GetComponent<AutoLoadResource>();
-                if (auto != null) GameObject.Destroy(auto);
-                LoadModResource.Attach(newStaffObj, "RainbowRod");
+                var rodModel = LoadModResource.LoadResource<GameObject>("RainbowRod");
+                if (rodModel != null)
+                {
+                    var auto = newStaffObj.GetComponent<AutoLoadResource>();
+                    if (auto != null) GameObject.Destroy(auto);
+                    LoadModResource.Attach(newStaffObj, "RainbowRod");
+                }
 
                 var handTools = newStaffObj.GetComponent<HandTools>();
                 if (handTools != null)
@@ -636,8 +644,12 @@ namespace TestMod
                 customBowTool.transform.localRotation = originalBowTool.transform.localRotation;
                 customBowTool.transform.localScale = originalBowTool.transform.localScale;
 
-                GameObject.Destroy(customBowTool.GetComponent<AutoLoadResource>());
-                LoadModResource.Attach(customBowTool, "CustomBow");
+                var bowModel = LoadModResource.LoadResource<GameObject>("CustomBow");
+                if (bowModel != null)
+                {
+                    GameObject.Destroy(customBowTool.GetComponent<AutoLoadResource>());
+                    LoadModResource.Attach(customBowTool, "CustomBow");
+                }
 
                 gunEnablerComponent.gunTool = customBowTool;
                 bowComponent.bowObject = customBowTool;
