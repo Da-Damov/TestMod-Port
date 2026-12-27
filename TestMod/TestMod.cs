@@ -231,12 +231,19 @@ namespace TestMod
             return a;
         }
 
-        // Simple free camera
+        // Simple free camera / noclip-fly
         private bool freeCam = false;
         private Vector3 freeCamPos;
         private Vector3 freeCamRot;
         private readonly System.Collections.Generic.List<Behaviour> disabledForFreeCam = new System.Collections.Generic.List<Behaviour>();
         private readonly System.Collections.Generic.List<CharacterController> disabledCharControllers = new System.Collections.Generic.List<CharacterController>();
+
+        // Third person
+        private bool thirdPerson = false;
+        private GameObject thirdPersonCapsule;
+        private Vector3 camOrigLocalPos;
+        private Quaternion camOrigLocalRot;
+        private bool camOrigSaved = false;
 
         private void HandleTunerKeys()
         {
@@ -416,7 +423,7 @@ namespace TestMod
             var harmony = new HarmonyLib.Harmony("com.testmod.translationpatch");
             harmony.PatchAll();
             Debug.Log("MyMod: Harmony patches applied!");
-            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 freecam+replacevisual v3");
+            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v4 (renderer-hide+simple-freecam+3rdperson)");
             LoggerInstance.Msg(Path.Combine(Application.persistentDataPath, "recipe"));
         }
 
@@ -498,10 +505,66 @@ namespace TestMod
             // no camera detach; freecam moves the player/root in Update
         }
 
+        private void ToggleThirdPerson()
+        {
+            thirdPerson = !thirdPerson;
+            var cam = Camera.main;
+            if (cam == null) return;
+            if (thirdPerson)
+            {
+                if (!camOrigSaved)
+                {
+                    camOrigLocalPos = cam.transform.localPosition;
+                    camOrigLocalRot = cam.transform.localRotation;
+                    camOrigSaved = true;
+                }
+                // move camera back
+                cam.transform.localPosition = camOrigLocalPos + new Vector3(0f, 0.8f, -2.5f);
+                cam.transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
+
+                // create white capsule for player
+                if (thirdPersonCapsule == null)
+                {
+                    thirdPersonCapsule = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                    thirdPersonCapsule.name = "TestMod_PlayerCapsule";
+                    var col = thirdPersonCapsule.GetComponent<Collider>();
+                    if (col != null) UnityEngine.Object.Destroy(col);
+                    var r = thirdPersonCapsule.GetComponent<MeshRenderer>();
+                    if (r != null)
+                    {
+                        var mat = LoadModResource.CreatePlainMaterial(Color.white);
+                        if (mat != null) r.sharedMaterial = mat;
+                    }
+                }
+                // attach capsule to player root
+                var root = cam.transform.root;
+                thirdPersonCapsule.transform.SetParent(root, false);
+                thirdPersonCapsule.transform.localPosition = new Vector3(0f, 1f, 0f);
+                thirdPersonCapsule.transform.localRotation = Quaternion.identity;
+                thirdPersonCapsule.transform.localScale = new Vector3(0.8f, 1f, 0.8f);
+                thirdPersonCapsule.SetActive(true);
+                MelonLogger.Msg("[TestMod] Third person ON");
+            }
+            else
+            {
+                if (camOrigSaved)
+                {
+                    cam.transform.localPosition = camOrigLocalPos;
+                    cam.transform.localRotation = camOrigLocalRot;
+                }
+                if (thirdPersonCapsule != null) thirdPersonCapsule.SetActive(false);
+                MelonLogger.Msg("[TestMod] Third person OFF");
+            }
+        }
+
         public override void OnUpdate()
         {
             HandleTunerKeys();
             HandleFreeCamKeys();
+            if (Input.GetKeyDown(KeyCode.F4))
+            {
+                ToggleThirdPerson();
+            }
             if (Input.GetKeyDown(KeyCode.F5))
             {
                 LoggerInstance.Msg("F5 was pressed!");

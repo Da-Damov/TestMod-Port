@@ -463,6 +463,15 @@ namespace TestMod
             try { foreach (var r in root.GetComponentsInChildren<Renderer>(true)) if (r != null) r.enabled = false; } catch { }
         }
 
+        public static Material CreatePlainMaterial(Color color)
+        {
+            var shader = FindSafeShader();
+            if (shader == null) return null;
+            var mat = new Material(shader);
+            mat.color = color;
+            return mat;
+        }
+
         public static void ReplaceVisual(GameObject handTool, string resourceName, GameObject extraHideRoot = null)
         {
             GameObject model = LoadResource<GameObject>(resourceName);
