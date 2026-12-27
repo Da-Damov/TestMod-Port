@@ -441,7 +441,7 @@ namespace TestMod
             var harmony = new HarmonyLib.Harmony("com.testmod.translationpatch");
             harmony.PatchAll();
             Debug.Log("MyMod: Harmony patches applied!");
-            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v12 (rod-layer-fix)");
+            LoggerInstance.Msg("[TestMod] Build marker: 2026-12-27 v13 (remove-fkey-spawns)");
             LoggerInstance.Msg(Path.Combine(Application.persistentDataPath, "recipe"));
         }
 
@@ -811,58 +811,6 @@ namespace TestMod
             if (Input.GetKeyDown(KeyCode.F4))
             {
                 ToggleThirdPerson();
-            }
-            if (Input.GetKeyDown(KeyCode.F5))
-            {
-                LoggerInstance.Msg("F5 was pressed!");
-            }
-            if (Input.GetKeyDown(KeyCode.F6))
-            {
-                inventoryCollector.Collect(InvDatabase.CreateItem("RainbowOre", 0, 1));
-                inventoryCollector.Collect(InvDatabase.CreateItem("Amogus", 0, 1));
-                inventoryCollector.Collect(InvDatabase.CreateItem("MirrorOfElves", 0, 1));
-                inventoryCollector.Collect(InvDatabase.CreateItem("ExperiencePotion", 0, 1));
-            }
-            if (Input.GetKeyDown(KeyCode.F7))
-            {
-                inventoryCollector.Collect(InvDatabase.CreateItem("CustomBow", 0, 250));
-            }
-            if (Input.GetKeyDown(KeyCode.F8))
-            {
-                inventoryCollector.Collect(InvDatabase.CreateItem("RainbowRod", 0, 70));
-            }
-            if (Input.GetKeyDown(KeyCode.F9))
-            {
-                inventoryCollector.Collect("Stick", 0, 100);
-            }
-            if (Input.GetKeyDown(KeyCode.F10))
-            {
-                if (lootPrefab == null)
-                {
-                    lootPrefab = Resources.Load<GameObject>("loot/Diamond");
-                    LoggerInstance.Msg($"loaded: {lootPrefab}");
-                }
-                int num = UnityEngine.Random.Range(1, 100);
-                GameObject gameObject = UnityEngine.Object.Instantiate<GameObject>(
-                    lootPrefab,
-                    Camera.main.transform.position + UnityEngine.Random.insideUnitSphere * 0.3f + new Vector3(0, 4, 0),
-                    Quaternion.identity);
-                Loot loot = gameObject.GetComponent<Loot>();
-                if (loot != null)
-                {
-                    gameObject.SendMessage("SetCount", num);
-                    loot.SetPickup(true);
-                }
-            }
-            if (Input.GetKeyDown(KeyCode.F11))
-            {
-                //Cursor.lockState = CursorLockMode.None;
-                //Cursor.visible = true;
-            }
-            if (Input.GetKeyDown(KeyCode.F12))
-            {
-                inventoryCollector.Collect("Bow", 0, 100);
-                inventoryCollector.Collect("Arrow", 0, 100);
             }
         }
 
