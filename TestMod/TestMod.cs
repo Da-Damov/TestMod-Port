@@ -157,10 +157,12 @@ namespace TestMod
 
         int modId16 = 300;
 
-        // Simple runtime transform tuner
+        // Simple runtime transform tuner (keyboard-only)
         private bool showTuner = false;
         private int tunerIndex = 0;
+        private int tunerField = 3; // 0..8: PosX,PosY,PosZ,RotX,RotY,RotZ,ScaleX,ScaleY,ScaleZ
         private readonly string[] tunerNames = new string[] { "CustomBow", "SusSword", "RainbowRod" };
+        private readonly string[] tunerFields = new string[] { "PosX", "PosY", "PosZ", "RotX", "RotY", "RotZ", "ScaleX", "ScaleY", "ScaleZ" };
         private Vector3 tunerPos = Vector3.zero;
         private Vector3 tunerRot = Vector3.zero;
         private Vector3 tunerScale = Vector3.one;
@@ -187,39 +189,126 @@ namespace TestMod
             }
         }
 
+        private float GetTunerValue()
+        {
+            switch (tunerField)
+            {
+                case 0: return tunerPos.x;
+                case 1: return tunerPos.y;
+                case 2: return tunerPos.z;
+                case 3: return tunerRot.x;
+                case 4: return tunerRot.y;
+                case 5: return tunerRot.z;
+                case 6: return tunerScale.x;
+                case 7: return tunerScale.y;
+                case 8: return tunerScale.z;
+            }
+            return 0f;
+        }
+
+        private void AddTunerValue(float delta)
+        {
+            switch (tunerField)
+            {
+                case 0: tunerPos.x += delta; break;
+                case 1: tunerPos.y += delta; break;
+                case 2: tunerPos.z += delta; break;
+                case 3: tunerRot.x = NormalizeAngle(tunerRot.x + delta); break;
+                case 4: tunerRot.y = NormalizeAngle(tunerRot.y + delta); break;
+                case 5: tunerRot.z = NormalizeAngle(tunerRot.z + delta); break;
+                case 6: tunerScale.x = Math.Max(0.001f, tunerScale.x + delta); break;
+                case 7: tunerScale.y = Math.Max(0.001f, tunerScale.y + delta); break;
+                case 8: tunerScale.z = Math.Max(0.001f, tunerScale.z + delta); break;
+            }
+            ApplyTuner();
+        }
+
+        private static float NormalizeAngle(float a)
+        {
+            a %= 360f;
+            if (a > 180f) a -= 360f;
+            if (a < -180f) a += 360f;
+            return a;
+        }
+
+        // Simple free camera
+        private bool freeCam = false;
+        private Vector3 freeCamPos;
+        private Vector3 freeCamRot;
+
+        private void HandleTunerKeys()
+        {
+            if (Input.GetKeyDown(KeyCode.Insert))
+            {
+                showTuner = !showTuner;
+                if (showTuner) LoadTunerFromCurrent();
+            }
+            if (Input.GetKeyDown(KeyCode.Home))
+            {
+                freeCam = !freeCam;
+                var cam = Camera.main;
+                if (cam != null)
+                {
+                    freeCamPos = cam.transform.position;
+                    freeCamRot = cam.transform.eulerAngles;
+                }
+                MelonLogger.Msg("[Tuner] FreeCam " + (freeCam ? "ON" : "OFF") + " (IJKL move, U/O up-down, arrows rotate, Shift fast)");
+            }
+            if (!showTuner) return;
+
+            if (Input.GetKeyDown(KeyCode.Tab))
+            {
+                tunerIndex = (tunerIndex + 1) % tunerNames.Length;
+                LoadTunerFromCurrent();
+            }
+            if (Input.GetKeyDown(KeyCode.RightArrow))
+                tunerField = (tunerField + 1) % tunerFields.Length;
+            if (Input.GetKeyDown(KeyCode.LeftArrow))
+                tunerField = (tunerField - 1 + tunerFields.Length) % tunerFields.Length;
+
+            float step = 0f;
+            if (tunerField >= 0 && tunerField <= 2) step = 0.05f;       // position
+            else if (tunerField >= 3 && tunerField <= 5) step = 5f;      // rotation
+            else step = 0.05f;                                            // scale
+
+            // hold LeftShift for bigger step
+            if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) step *= 5f;
+
+            if (Input.GetKeyDown(KeyCode.UpArrow)) AddTunerValue(step);
+            if (Input.GetKeyDown(KeyCode.DownArrow)) AddTunerValue(-step);
+
+            if (Input.GetKeyDown(KeyCode.P)) // log
+            {
+                MelonLogger.Msg($"[Tuner] {tunerNames[tunerIndex]} pos={tunerPos} rot={tunerRot} scale={tunerScale}");
+            }
+        }
+
         public override void OnGUI()
         {
             if (!showTuner) return;
-            GUI.Box(new Rect(20, 20, 360, 510), "TestMod Tuner (Insert to hide)");
-            GUI.Label(new Rect(30, 50, 340, 20), "Item: " + tunerNames[tunerIndex] + " (Tab to switch)");
-            GUI.Label(new Rect(30, 75, 340, 20), "Pos X " + tunerPos.x.ToString("F3"));
-            tunerPos.x = GUI.HorizontalSlider(new Rect(30, 95, 330, 20), tunerPos.x, -5f, 5f);
-            GUI.Label(new Rect(30, 115, 340, 20), "Pos Y " + tunerPos.y.ToString("F3"));
-            tunerPos.y = GUI.HorizontalSlider(new Rect(30, 135, 330, 20), tunerPos.y, -5f, 5f);
-            GUI.Label(new Rect(30, 155, 340, 20), "Pos Z " + tunerPos.z.ToString("F3"));
-            tunerPos.z = GUI.HorizontalSlider(new Rect(30, 175, 330, 20), tunerPos.z, -5f, 5f);
+            GUI.Box(new Rect(20, 20, 430, 260), "TestMod Tuner");
+            GUI.Label(new Rect(30, 45, 400, 20), "Insert: hide | Tab: item | Left/Right: field | Up/Down: change | P: log");
+            GUI.Label(new Rect(30, 65, 400, 20), "Shift = bigger step. Rot step 5 deg, Pos/Scale step 0.05");
+            GUI.Label(new Rect(30, 90, 400, 22), "Item: " + tunerNames[tunerIndex]);
 
-            GUI.Label(new Rect(30, 205, 340, 20), "Rot X " + tunerRot.x.ToString("F1"));
-            tunerRot.x = GUI.HorizontalSlider(new Rect(30, 225, 330, 20), tunerRot.x, -180f, 180f);
-            GUI.Label(new Rect(30, 245, 340, 20), "Rot Y " + tunerRot.y.ToString("F1"));
-            tunerRot.y = GUI.HorizontalSlider(new Rect(30, 265, 330, 20), tunerRot.y, -180f, 180f);
-            GUI.Label(new Rect(30, 285, 340, 20), "Rot Z " + tunerRot.z.ToString("F1"));
-            tunerRot.z = GUI.HorizontalSlider(new Rect(30, 305, 330, 20), tunerRot.z, -180f, 180f);
-
-            GUI.Label(new Rect(30, 335, 340, 20), "Scale X " + tunerScale.x.ToString("F3"));
-            tunerScale.x = GUI.HorizontalSlider(new Rect(30, 355, 330, 20), tunerScale.x, 0.001f, 5000f);
-            GUI.Label(new Rect(30, 375, 340, 20), "Scale Y " + tunerScale.y.ToString("F3"));
-            tunerScale.y = GUI.HorizontalSlider(new Rect(30, 395, 330, 20), tunerScale.y, 0.001f, 5000f);
-            GUI.Label(new Rect(30, 415, 340, 20), "Scale Z " + tunerScale.z.ToString("F3"));
-            tunerScale.z = GUI.HorizontalSlider(new Rect(30, 435, 330, 20), tunerScale.z, 0.001f, 5000f);
-
-            if (GUI.Button(new Rect(30, 465, 100, 25), "Apply"))
-                ApplyTuner();
-            if (GUI.Button(new Rect(140, 465, 100, 25), "Reload"))
-                LoadTunerFromCurrent();
-            if (GUI.Button(new Rect(250, 465, 100, 25), "Log"))
-                MelonLogger.Msg($"[Tuner] {tunerNames[tunerIndex]} pos={tunerPos} rot={tunerRot} scale={tunerScale}");
-            ApplyTuner();
+            string[] labels = new string[]
+            {
+                $"PosX: {tunerPos.x:F3}",
+                $"PosY: {tunerPos.y:F3}",
+                $"PosZ: {tunerPos.z:F3}",
+                $"RotX: {tunerRot.x:F1}",
+                $"RotY: {tunerRot.y:F1}",
+                $"RotZ: {tunerRot.z:F1}",
+                $"ScaleX: {tunerScale.x:F3}",
+                $"ScaleY: {tunerScale.y:F3}",
+                $"ScaleZ: {tunerScale.z:F3}",
+            };
+            for (int i = 0; i < labels.Length; i++)
+            {
+                string prefix = (i == tunerField) ? ">> " : "   ";
+                GUI.Label(new Rect(30, 115 + i * 14, 400, 20), prefix + labels[i]);
+            }
+            GUI.Label(new Rect(30, 245, 400, 20), $"Current: {tunerFields[tunerField]} = {GetTunerValue():F3}");
         }
 
         public override void OnSceneWasLoaded(int buildIndex, string sceneName)
@@ -315,18 +404,44 @@ namespace TestMod
             LoggerInstance.Msg(Path.Combine(Application.persistentDataPath, "recipe"));
         }
 
+        private void HandleFreeCamKeys()
+        {
+            if (!freeCam) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+            float speed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 0.5f : 0.1f;
+            Vector3 move = Vector3.zero;
+            if (Input.GetKey(KeyCode.I)) move += cam.transform.forward;
+            if (Input.GetKey(KeyCode.K)) move -= cam.transform.forward;
+            if (Input.GetKey(KeyCode.J)) move -= cam.transform.right;
+            if (Input.GetKey(KeyCode.L)) move += cam.transform.right;
+            if (Input.GetKey(KeyCode.U)) move += cam.transform.up;
+            if (Input.GetKey(KeyCode.O)) move -= cam.transform.up;
+            if (move.sqrMagnitude > 0.0001f) freeCamPos += move.normalized * speed;
+
+            if (!showTuner) // when tuner open, arrows control tuner
+            {
+                float rotSpeed = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) ? 2f : 0.8f;
+                if (Input.GetKey(KeyCode.LeftArrow)) freeCamRot.y -= rotSpeed;
+                if (Input.GetKey(KeyCode.RightArrow)) freeCamRot.y += rotSpeed;
+                if (Input.GetKey(KeyCode.UpArrow)) freeCamRot.x -= rotSpeed;
+                if (Input.GetKey(KeyCode.DownArrow)) freeCamRot.x += rotSpeed;
+            }
+        }
+
+        public override void OnLateUpdate()
+        {
+            if (!freeCam) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+            cam.transform.position = freeCamPos;
+            cam.transform.eulerAngles = freeCamRot;
+        }
+
         public override void OnUpdate()
         {
-            if (Input.GetKeyDown(KeyCode.Insert))
-            {
-                showTuner = !showTuner;
-                if (showTuner) LoadTunerFromCurrent();
-            }
-            if (showTuner && Input.GetKeyDown(KeyCode.Tab))
-            {
-                tunerIndex = (tunerIndex + 1) % tunerNames.Length;
-                LoadTunerFromCurrent();
-            }
+            HandleTunerKeys();
+            HandleFreeCamKeys();
             if (Input.GetKeyDown(KeyCode.F5))
             {
                 LoggerInstance.Msg("F5 was pressed!");
