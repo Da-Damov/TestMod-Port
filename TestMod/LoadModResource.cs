@@ -507,8 +507,20 @@ namespace TestMod
                 targetMr.sharedMaterial = srcMr.sharedMaterial;
                 targetMr.enabled = true;
 
-                // Don't override transform here: vanilla animation may control it.
-                // (Transform tuning is applied in AttachVisual fallback / model defaults.)
+                // Apply baked transform as starting point (animation may override some axes)
+                var t = targetMr.transform;
+                t.localPosition = model.transform.localPosition;
+                t.localRotation = model.transform.localRotation;
+                t.localScale = model.transform.localScale;
+
+                // Register for tuner
+                SpawnedModels[resourceName] = targetMr.gameObject;
+                if (!DefaultPos.ContainsKey(resourceName))
+                {
+                    DefaultPos[resourceName] = t.localPosition;
+                    DefaultRot[resourceName] = t.localEulerAngles;
+                    DefaultScale[resourceName] = t.localScale;
+                }
                 MelonLoader.MelonLogger.Msg("[TestMod] ReplaceVisual applied " + resourceName + " on " + targetMr.transform.name);
             }
             catch (Exception ex)
