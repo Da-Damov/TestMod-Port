@@ -722,9 +722,16 @@ namespace TestMod
 
         public override void OnDeinitializeMelon()
         {
-            if (logCallback != null)
+            try
             {
-                Application.remove_logMessageReceived(logCallback);
+                if (logCallback != null)
+                {
+                    Application.remove_logMessageReceived(logCallback);
+                }
+            }
+            catch (System.Exception e)
+            {
+                LoggerInstance.Warning("Failed to remove log callback: " + e.Message);
             }
         }
 

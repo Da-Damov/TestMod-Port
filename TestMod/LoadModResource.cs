@@ -70,7 +70,7 @@ namespace TestMod
                 {
                     return null;
                 }
-                return Il2CppObjectPool.Get<UnityEngine.Object>(gcHandle);
+                return UnityEngine.Bindings.Unmarshal.UnmarshalUnityObject<UnityEngine.Object>(gcHandle);
             }
         }
 
@@ -80,7 +80,7 @@ namespace TestMod
             {
                 return;
             }
-            _loadAssetInjected = typeof(AssetBundle).GetMethod("LoadAsset_Internal_Injected", BindingFlags.NonPublic | BindingFlags.Static);
+            _loadAssetInjected = typeof(AssetBundle).GetMethod("LoadAsset_Internal_Injected", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
             _spanType = typeof(UnityEngine.Object).Assembly.GetType("UnityEngine.Bindings.ManagedSpanWrapper");
             if (_spanType == null)
             {
@@ -90,7 +90,7 @@ namespace TestMod
             _spanLength = _spanType.GetField("length", BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Public);
             if (_loadAssetInjected == null || _spanBegin == null || _spanLength == null)
             {
-                throw new InvalidOperationException("AssetBundle injected load members not found");
+                throw new InvalidOperationException($"AssetBundle injected load members not found (method={_loadAssetInjected != null}, span={_spanType != null}, begin={_spanBegin != null}, length={_spanLength != null})");
             }
         }
 
